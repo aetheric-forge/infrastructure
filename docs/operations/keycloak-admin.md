@@ -9,3 +9,29 @@ Public SSO ingress remains tenant-scoped: sso.blackcircuit.ca serves its two Bla
 Keycloak hostname is https://sso.blackcircuit.ca and hostname-admin is https://sso-admin.int.blackcircuit.ca. Master realm frontendUrl is also https://sso-admin.int.blackcircuit.ca, so its browser authentication stays on the private host. Tenant frontendUrls retain their respective public SSO hosts.
 
 The production Keycloak manifest is aligned with the running v2beta1 CR, in-cluster PostgreSQL Service, and existing resource settings. Apply the Keycloak CR and changed ingress resources individually; the broader historical overlay has unrelated Secret generators.
+
+## Campus Governance and Federation
+
+Run the additive reconciler after internal realm bootstrap and client provisioning.
+Use the existing internal provisioner credential through the secret manager.
+KEYCLOAK_URL is the HTTPS server base, KEYCLOAK_REALM the internal realm name,
+KEYCLOAK_INTERNAL_PROVISIONER_CLIENT_SECRET the protected credential, and
+CAMPUS_CLIENTS a comma-separated list of the existing admin and authorized
+agent clients. PROVISIONER_CLIENT defaults to internal-provisioner and
+CAMPUS_ADMIN_ROLE to forge-admin.
+
+```sh
+python3 scripts/keycloak/bootstrap_campus.py
+python3 -B -m unittest discover -s scripts/keycloak -p test_campus.py
+```
+
+Review campus-roles.json before applying. Reconciliation adds missing realm roles,
+composites and protocol mappers. No role assignments or existing identity scopes
+are changed. A conflicting named mapper stops the run. Check existing composite
+grants separately since this operation never removes grants. Assign roles through
+the institutional access process. For restricted client scopes, verify the
+client's effective role scope includes its approved grants. Verify ID tokens
+carry campus_permission, and bearer access tokens also include the
+campus-governance audience. Do not disclose token contents in logs.
+The Campus writer can bind a verified synced subject separately from an MCP
+service account. No LDAP or Unix objects are created by this reconciler.
