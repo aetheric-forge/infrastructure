@@ -1,4 +1,5 @@
 """Additive reconciliation using the internal realm provisioner."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -38,7 +39,9 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def reconcile(call, clients, admin="forge-admin"):
+def reconcile_roles(call, admin="forge-admin", *, check=False):
+    """Only access realm role endpoints. Report missing roles and edges in check mode."""
+    missing_items = []
     roles = dict(ROLES)
     if admin != "forge-admin":
         if admin in roles or not admin or admin.startswith("campus:"):
@@ -53,38 +56,66 @@ def reconcile(call, clients, admin="forge-admin"):
         except HTTPError as error:
             if error.code != 404:
                 raise
+            if check:
+                missing_items.append("role " + name)
+                continue
             call("roles", {"name": name})
             records[name] = call(path)
     for name, children in roles.items():
         path = "roles/" + quote(name, safe="") + "/composites"
-        present = {role["id"] for role in call(path)}
-        missing = [records[c] for c in children if records[c]["id"] not in present]
-        if missing:
-            call(path, missing)
+        present = {role["id"] for role in call(path)} if name in records else set()
+        missing = [c for c in children if c not in records or records[c]["id"] not in present]
+        if check:
+            missing_items.extend(f"{name} -> {child}" for child in missing)
+        elif missing:
+            call(path, [records[c] for c in missing])
+    return records, missing_items
+
+
+def reconcile(call, clients, admin="forge-admin", mcp_clients=()):
+    mcp_clients = set(mcp_clients)
+    if not mcp_clients.issubset(clients):
+        raise ValueError("MCP clients must be listed in CAMPUS_CLIENTS")
+    records, _ = reconcile_roles(call, admin)
     reconcile_groups(call, records)
     for client in clients:
         matches = [c for c in call("clients?" + urlencode({"clientId": client})) if c["clientId"] == client]
         if len(matches) != 1:
             raise ValueError("Provision the client first: " + client)
-        path = "clients/" + matches[0]["id"] + "/protocol-mappers/models"
-        current = {m["name"]: m for m in call(path)}
-        for key, mapper, config in [
-            ("campus-permissions", "oidc-usermodel-realm-role-mapper",
-             {"claim.name": "campus_permission", "multivalued": "true", "jsonType.label": "String",
-              "id.token.claim": "true", "access.token.claim": "true", "userinfo.token.claim": "false"}),
-            ("campus-governance-audience", "oidc-audience-mapper",
-             {"included.custom.audience": "campus-governance", "access.token.claim": "true", "id.token.claim": "false"})
-        ]:
-            model = dict(name=key, protocol="openid-connect", protocolMapper=mapper, config=config)
-            if key not in current:
-                call(path, model)
-            elif (current[key]["protocolMapper"] != mapper or
-                  not config.items() <= current[key]["config"].items()):
+        audiences = ["campus-governance"]
+        if client in mcp_clients:
+            audiences.append("campus-mcp")
+        for model in missing_audiences(call, matches[0]["id"], audiences):
+            call("clients/" + matches[0]["id"] + "/protocol-mappers/models", model)
+
+
+def default_mappers(call, client_id):
+    root = "clients/" + client_id
+    mappers = list(call(root + "/protocol-mappers/models"))
+    for scope in call(root + "/default-client-scopes"):
+        mappers.extend(call("client-scopes/" + scope["id"] + "/protocol-mappers/models"))
+    return mappers
+
+
+def missing_audiences(call, client_id, audiences):
+    mappers = default_mappers(call, client_id)
+    for audience in audiences:
+        key = audience + "-audience"
+        for mapper in mappers:
+            config = mapper.get("config", {})
+            if (mapper["protocolMapper"] == "oidc-audience-mapper"
+                    and config.get("access.token.claim") == "true"
+                    and audience in (config.get("included.custom.audience"), config.get("included.client.audience"))):
+                break
+            if mapper["name"] == key:
                 raise ValueError("Conflicting existing client mapper: " + key)
+        else:
+            yield dict(name=key, protocol="openid-connect", protocolMapper="oidc-audience-mapper",
+                       config={"included.custom.audience": audience, "access.token.claim": "true",
+                               "id.token.claim": "false"})
 
 
-def main():
-    env = os.environ
+def admin_api(env):
     base = env["KEYCLOAK_URL"].rstrip("/")
     if urlsplit(base).scheme != "https":
         raise ValueError("HTTPS required")
@@ -101,8 +132,31 @@ def main():
         with opener.open(req, timeout=30) as response:
             return json.load(response) if data is None else None
 
-    reconcile(call, env["CAMPUS_CLIENTS"].split(","), env.get("CAMPUS_ADMIN_ROLE", "forge-admin"))
+    return call
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-roles", action="store_true", help="Report missing realm roles and edges without writes")
+    mode.add_argument("--roles-only", action="store_true", help="Add missing realm roles and edges, then verify")
+    args = parser.parse_args()
+    env = os.environ
+    call = admin_api(env)
+    if args.check_roles or args.roles_only:
+        admin = env.get("CAMPUS_ADMIN_ROLE", "forge-admin")
+        if args.roles_only:
+            reconcile_roles(call, admin)
+        records, missing = reconcile_roles(call, admin, check=True)
+        for item in missing:
+            print("Missing:", item)
+        if missing:
+            return 1
+        print(f"Verified {len(records)} realm roles and {sum(map(len, ROLES.values()))} composite edges")
+        return 0
+    reconcile(call, env["CAMPUS_CLIENTS"].split(","), env.get("CAMPUS_ADMIN_ROLE", "forge-admin"),
+              [c.strip() for c in env.get("CAMPUS_MCP_CLIENTS", "").split(",") if c.strip()])
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

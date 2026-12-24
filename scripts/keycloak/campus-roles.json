@@ -1,4 +1,5 @@
 {
+  "campus-member": ["campus:identity:read"],
   "governance-council-observer": ["campus:governance:council:read", "campus:governance:adr:read"],
   "governance-council-member": ["governance-council-observer", "campus:governance:adr:vote"],
   "federation-observer": ["campus:federation:interaction:read"],
