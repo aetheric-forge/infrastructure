@@ -162,3 +162,69 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual([], reconcile_roles(call, check=True)[1])
         reconcile_roles(call)
         self.assertFalse(writes)
+
+    def test_audience_only_reuses_shared_mcp_and_adds_governance_once(self):
+        from bootstrap_campus import reconcile_clients
+        direct = []
+        routes = {
+            "clients?clientId=agent": [dict(clientId="agent", id="id")],
+            "clients/id/protocol-mappers/models": direct,
+            "clients/id/default-client-scopes": [{"id": "shared"}],
+            "client-scopes/shared/protocol-mappers/models": [
+                {"name": "campus-mcp", "protocolMapper": "oidc-audience-mapper",
+                 "config": {"access.token.claim": "true", "included.custom.audience": "campus-mcp"}}
+            ]
+        }
+
+        def call(path, data=None):
+            if data is None:
+                return routes[path]
+            self.assertEqual("clients/id/protocol-mappers/models", path)
+            direct.append(data)
+
+        self.assertEqual(["agent -> campus-governance"], reconcile_clients(call, ["agent"], ["agent"], check=True))
+        self.assertFalse(direct)
+        for _ in range(2):
+            reconcile_clients(call, ["agent"], ["agent"])
+        self.assertEqual(1, len(direct))
+        self.assertEqual({"included.custom.audience": "campus-governance", "access.token.claim": "true",
+                          "id.token.claim": "false"}, direct[0]["config"])
+        self.assertEqual([], reconcile_clients(call, ["agent"], ["agent"], check=True))
+        direct[0]["config"]["access.token.claim"] = "false"
+        with self.assertRaises(ValueError):
+            reconcile_clients(call, ["agent"], ["agent"])
+
+    def test_compose_bootstrap_limits_writes_and_verifies(self):
+        from unittest.mock import Mock, call, patch
+        from post_deploy import bootstrap
+        api = Mock()
+        with patch("post_deploy.reconcile_roles", return_value=({}, [])) as roles, \
+             patch("post_deploy.reconcile_clients", return_value=[]) as clients:
+            with self.assertRaises(ValueError):
+                bootstrap(api, [], ["agent"], False)
+            roles.assert_not_called()
+            clients.assert_not_called()
+            self.assertEqual(0, bootstrap(api, ["agent"], ["agent"], True))
+            roles.assert_called_once_with(api, check=True)
+            self.assertTrue(all(c.kwargs.get("check") for c in clients.call_args_list))
+            roles.reset_mock()
+            clients.reset_mock()
+            self.assertEqual(0, bootstrap(api, ["agent"], ["agent"], False))
+            self.assertEqual([call(api), call(api, check=True)], roles.call_args_list)
+            self.assertEqual([call(api, ["agent"], ["agent"], check=True),
+                              call(api, ["agent"], ["agent"]),
+                              call(api, ["agent"], ["agent"], check=True)], clients.call_args_list)
+            api.assert_not_called()
+
+    def test_registry_credential_is_bound_to_internal_realm(self):
+        from unittest.mock import Mock
+        from post_deploy import credentials
+        path = Mock()
+        path.read_text.return_value = ("Registry__Keycloak__Authority=https://sso.aethericforge.ca\n"
+                                      "Registry__Keycloak__Realm=int.aethericforge.ca\n"
+                                      "Registry__Keycloak__ClientId=forge-campus\n"
+                                      "Registry__Keycloak__ClientSecret=synthetic==\n")
+        self.assertEqual("synthetic==", credentials(path)["KEYCLOAK_INTERNAL_PROVISIONER_CLIENT_SECRET"])
+        path.read_text.return_value = path.read_text.return_value.replace("int.aethericforge.ca", "other")
+        with self.assertRaises(ValueError):
+            credentials(path)

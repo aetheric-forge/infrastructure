@@ -1,0 +1,29 @@
+# Install beside Vulcan's compose.yaml. The Keycloak service itself stays unchanged.
+services:
+  campus-bootstrap:
+    image: python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+    depends_on:
+      keycloak:
+        condition: service_started
+        restart: true
+    restart: "no"
+    user: "${CAMPUS_BOOTSTRAP_USER:?set the numeric credential file owner and group}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    pids_limit: 32
+    entrypoint: ["python3", "-B", "-E", "/bootstrap/post_deploy.py"]
+    environment:
+      CAMPUS_CLIENTS: "${CAMPUS_CLIENTS:-}"
+      CAMPUS_MCP_CLIENTS: "${CAMPUS_MCP_CLIENTS:-}"
+      SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+    volumes:
+      - ./campus-bootstrap:/bootstrap:ro
+      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
+      - type: bind
+        source: /opt/aetheric/campus/.env.keycloak
+        target: /run/secrets/registry
+        read_only: true
+        bind:
+          create_host_path: false
