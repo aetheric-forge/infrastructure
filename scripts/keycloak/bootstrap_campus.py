@@ -7,6 +7,30 @@ from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ROLES = json.loads(Path(__file__).with_name("campus-roles.json").read_text())
+GROUPS = json.loads(Path(__file__).with_name("campus-groups.json").read_text())
+
+
+def reconcile_groups(call, records):
+    for name, role in GROUPS.items():
+        path = "group-by-path/" + quote(name, safe="")
+        try:
+            group = call(path)
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+            call("groups", {"name": name})
+            group = call(path)
+        if group.get("path") != "/" + name:
+            raise ValueError("Unexpected group path for " + name)
+        root = "groups/" + group["id"]
+        mapping = root + "/role-mappings/realm"
+        expected = records[role]
+        if any(item["id"] == expected["id"] for item in call(mapping)):
+            continue
+        # A new mapping also grants access to existing members and descendants.
+        if call(root + "/members?max=1") or call(root + "/children?max=1"):
+            raise ValueError("Review existing membership before mapping /" + name)
+        call(mapping, [expected])
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -37,6 +61,7 @@ def reconcile(call, clients, admin="forge-admin"):
         missing = [records[c] for c in children if records[c]["id"] not in present]
         if missing:
             call(path, missing)
+    reconcile_groups(call, records)
     for client in clients:
         matches = [c for c in call("clients?" + urlencode({"clientId": client})) if c["clientId"] == client]
         if len(matches) != 1:
