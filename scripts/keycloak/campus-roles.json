@@ -1,0 +1,7 @@
+{
+  "governance-council-observer": ["campus:governance:council:read", "campus:governance:adr:read"],
+  "governance-council-member": ["governance-council-observer", "campus:governance:adr:vote"],
+  "federation-observer": ["campus:federation:interaction:read"],
+  "federation-envoy": ["federation-observer", "campus:federation:interaction:propose", "campus:federation:interaction:discover", "campus:federation:interaction:outreach", "campus:federation:interaction:reopen"],
+  "forge-admin": ["governance-council-observer", "campus:governance:council:create", "campus:governance:council:update", "campus:governance:council:appoint", "campus:governance:council:revoke", "campus:governance:adr:withdraw", "federation-observer", "campus:federation:interaction:cancel"]
+}
