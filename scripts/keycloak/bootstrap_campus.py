@@ -78,15 +78,27 @@ def reconcile(call, clients, admin="forge-admin", mcp_clients=()):
         raise ValueError("MCP clients must be listed in CAMPUS_CLIENTS")
     records, _ = reconcile_roles(call, admin)
     reconcile_groups(call, records)
-    for client in clients:
+    reconcile_clients(call, clients, mcp_clients)
+
+
+def reconcile_clients(call, clients, mcp_clients=(), *, check=False):
+    if not clients or not all(clients) or not set(mcp_clients).issubset(clients):
+        raise ValueError("Set CAMPUS_CLIENTS and list only those clients in CAMPUS_MCP_CLIENTS")
+    changes = []
+    for client in dict.fromkeys(clients):
         matches = [c for c in call("clients?" + urlencode({"clientId": client})) if c["clientId"] == client]
         if len(matches) != 1:
             raise ValueError("Provision the client first: " + client)
+        client_id = matches[0]["id"]
         audiences = ["campus-governance"]
         if client in mcp_clients:
             audiences.append("campus-mcp")
-        for model in missing_audiences(call, matches[0]["id"], audiences):
-            call("clients/" + matches[0]["id"] + "/protocol-mappers/models", model)
+        for model in missing_audiences(call, client_id, audiences):
+            changes.append((client, client_id, model))
+    if not check:
+        for _, client_id, model in changes:
+            call("clients/" + client_id + "/protocol-mappers/models", model)
+    return [f"{name} -> {model['config']['included.custom.audience']}" for name, _, model in changes]
 
 
 def default_mappers(call, client_id):
@@ -140,6 +152,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check-roles", action="store_true", help="Report missing realm roles and edges without writes")
     mode.add_argument("--roles-only", action="store_true", help="Add missing realm roles and edges, then verify")
+    mode.add_argument("--check-audiences", action="store_true", help="Report missing client audiences without writes")
+    mode.add_argument("--audiences-only", action="store_true", help="Add missing client audiences, then verify")
     args = parser.parse_args()
     env = os.environ
     call = admin_api(env)
@@ -154,8 +168,21 @@ def main():
             return 1
         print(f"Verified {len(records)} realm roles and {sum(map(len, ROLES.values()))} composite edges")
         return 0
-    reconcile(call, env["CAMPUS_CLIENTS"].split(","), env.get("CAMPUS_ADMIN_ROLE", "forge-admin"),
-              [c.strip() for c in env.get("CAMPUS_MCP_CLIENTS", "").split(",") if c.strip()])
+    clients = [c.strip() for c in env.get("CAMPUS_CLIENTS", "").split(",") if c.strip()]
+    mcp = [c.strip() for c in env.get("CAMPUS_MCP_CLIENTS", "").split(",") if c.strip()]
+    if not clients:
+        parser.error("Set CAMPUS_CLIENTS to approved client IDs")
+    if args.check_audiences or args.audiences_only:
+        if args.audiences_only:
+            reconcile_clients(call, clients, mcp)
+        missing = reconcile_clients(call, clients, mcp, check=True)
+        for item in missing:
+            print("Missing:", item)
+        if missing:
+            return 1
+        print("Verified Campus audiences for", ", ".join(clients))
+        return 0
+    reconcile(call, clients, env.get("CAMPUS_ADMIN_ROLE", "forge-admin"), mcp)
 
 
 if __name__ == "__main__":

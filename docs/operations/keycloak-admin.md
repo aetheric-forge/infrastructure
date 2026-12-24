@@ -92,3 +92,53 @@ of CAMPUS_CLIENTS. This adds the campus-mcp access token audience to those
 clients. The /campus-member mapping is provisioned independently. Verify the
 access token contains the audience and the exact permission in `realm_access.roles`.
 Removing a client from this list does not remove an existing mapper.
+
+## Vulcan post-deployment step
+
+Production runs from `/opt/aetheric/platform/keycloak`. Its base Compose file
+starts the existing Keycloak server. The development stack's realm creation
+and provisioner credential rotation scripts are separate. Keep those off Vulcan.
+
+Install the production overlay from the infrastructure checkout on Vulcan.
+Review any existing override before replacing it. These files contain no secrets.
+
+```sh
+dest=/opt/aetheric/platform/keycloak
+sudo install -d -m 755 "$dest/campus-bootstrap"
+sudo install -m 644 scripts/keycloak/{post_deploy.py,bootstrap_campus.py,campus-roles.json,campus-groups.json} "$dest/campus-bootstrap/"
+sudo install -m 644 scripts/keycloak/compose.override.yaml "$dest/compose.override.yaml"
+sudo stat -c '%u:%g' /opt/aetheric/campus/.env.keycloak
+```
+
+In the deployment's existing `.env`, set `CAMPUS_BOOTSTRAP_USER` to the numeric
+UID:GID from stat. Set `CAMPUS_CLIENTS` to the approved comma-separated
+Governance API client IDs and `CAMPUS_MCP_CLIENTS` to the MCP subset. Leave
+both lists empty to reconcile only roles. The registry credential file is
+mounted read-only. The bootstrap checks its authority, realm and client ID
+before authenticating. Never copy the credential into Compose variables or Git.
+
+Run `sudo docker compose up -d` from the deployment directory to include the
+override. If using explicit files, pass both `-f compose.yaml -f compose.override.yaml`.
+The one-shot service waits up to three minutes for HTTPS realm discovery,
+checks the configured clients, adds missing roles, composite relationships
+and access-token audiences, then verifies the result. It reuses matching
+audiences from default scopes. It does not assign roles, modify group
+memberships, create clients, change shared mappers or write Campus bindings.
+Adding composite children affects existing holders of the parent role.
+
+For a supervised deployment, verify the exit code after startup. To repeat
+the check without changing server state or restarting Keycloak, use the last command.
+
+```sh
+cd /opt/aetheric/platform/keycloak
+sudo docker compose ps -a campus-bootstrap
+sudo docker compose logs --tail=20 campus-bootstrap
+sudo docker compose run -T --rm --no-deps campus-bootstrap --check
+```
+
+The script also accepts `--check-audiences` and `--audiences-only` on
+`bootstrap_campus.py` with the provisioner environment described above.
+Keep the default roles scope's multivalued `realm_access.roles` enabled on
+access tokens and on ID tokens for browser Governance. Verify fresh tokens
+and API responses separately. A successful configuration check does not
+prove a particular account has a role.
