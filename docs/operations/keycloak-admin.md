@@ -35,3 +35,12 @@ carry campus_permission, and bearer access tokens also include the
 campus-governance audience. Do not disclose token contents in logs.
 The Campus writer can bind a verified synced subject separately from an MCP
 service account. No LDAP or Unix objects are created by this reconciler.
+
+The Campus reconciler also provisions four top-level Keycloak groups from
+`campus-groups.json`. Each plural group grants its singular realm role.
+Use `/federation-envoys`, `/federation-observers`, `/governance-council-members`
+or `/governance-council-observers` as appropriate. Membership is managed separately.
+The script leaves direct assignments, unrelated mappings, LDAP and the existing
+admin group alone. If a group already has members or children and lacks its
+expected mapping, review the affected accounts before granting the role.
+Council appointments and active Campus affiliations are still required.
