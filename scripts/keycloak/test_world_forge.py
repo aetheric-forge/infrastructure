@@ -7,6 +7,7 @@ import bootstrap_world_forge as wf
 
 class WorldForgeTests(unittest.TestCase):
     def setUp(self):
+        self.agent_mappers = []
         self.roles, self.groups, self.edges = {}, {}, {}
         self.writes, self.mappers, self.members = [], [], []
 
@@ -14,6 +15,14 @@ class WorldForgeTests(unittest.TestCase):
         path = unquote(path)
         if data is not None:
             self.writes.append(path)
+        if path == "clients?clientId=agent":
+            return [dict(id="service", clientId="agent", protocol="openid-connect")]
+        if path == "clients/service/default-client-scopes":
+            return []
+        if path == "clients/service/protocol-mappers/models":
+            if data:
+                self.agent_mappers.append(data)
+            return self.agent_mappers
         if path == "clients?clientId=campus":
             return [dict(id="browser", clientId="campus", protocol="openid-connect")]
         if path == "clients/browser/default-client-scopes":
@@ -76,3 +85,29 @@ class WorldForgeTests(unittest.TestCase):
             self.assertEqual(1, wf.main())
             self.assertEqual("provisioner", api.call_args.args[0]["PROVISIONER_CLIENT"])
             self.assertFalse(self.writes)
+
+    def test_campaign_roles_are_independent_and_only_inherit_visitor(self):
+        wf.bootstrap(self.call, "campus", True)
+        for name, permission in [("world-gm", "gm"), ("world-player", "play")]:
+            self.assertEqual([self.roles[name]], self.groups[name])
+            self.assertEqual({"world-visitor", "campus:world:campaign:" + permission},
+                             {r["name"] for r in self.edges[name]})
+        self.assertEqual([self.roles["campus:world:read"]], self.edges["world-visitor"])
+        self.assertFalse(self.agent_mappers)
+
+    def test_module_audience_is_explicit_and_idempotent(self):
+        clients = ["agent", "agent"]
+        self.assertEqual(1, wf.bootstrap(self.call, "campus", query_clients=clients))
+        self.assertFalse(self.writes)
+        self.assertEqual(0, wf.bootstrap(self.call, "campus", True, query_clients=clients))
+        self.assertEqual(1, len(self.agent_mappers))
+        self.assertEqual("campus-institutions", self.agent_mappers[0]["config"]["included.custom.audience"])
+        self.assertEqual([wf.MAPPER], self.mappers)
+        self.writes.clear()
+        self.assertEqual(0, wf.bootstrap(self.call, "campus", True, query_clients=clients))
+        self.assertFalse(self.writes)
+
+    def test_wrong_query_client_stops_before_writes(self):
+        with self.assertRaises(ValueError):
+            wf.bootstrap(self.call, "campus", True, query_clients=["campus"])
+        self.assertFalse(self.writes)

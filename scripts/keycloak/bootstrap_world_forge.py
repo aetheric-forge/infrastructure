@@ -6,12 +6,14 @@ import sys
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 
-from bootstrap_campus import admin_api, default_mappers, reconcile_groups, reconcile_roles
+from bootstrap_campus import admin_api, default_mappers, missing_audiences, reconcile_groups, reconcile_roles
 
 ROLES = {
     "world-visitor": ["campus:world:read"],
     "world-creator": ["world-visitor", "campus:world:create"],
     "world-contributor": ["world-visitor", "campus:world:contribute"],
+    "world-gm": ["world-visitor", "campus:world:campaign:gm"],
+    "world-player": ["world-visitor", "campus:world:campaign:play"],
 }
 GROUPS = {name: name for name in ROLES}
 SECRET = "KEYCLOAK_INTERNAL_PROVISIONER_CLIENT_SECRET"
@@ -58,8 +60,19 @@ def inspect(call, client):
     return missing, None if existing else client_id
 
 
-def bootstrap(call, client, apply=False):
+def bootstrap(call, client, apply=False, *, query_clients=()):
     missing, mapper_target = inspect(call, client)
+    audience_changes = []
+    for name in dict.fromkeys(query_clients):
+        if not name.strip() or name == client:
+            raise ValueError("Specify a separate approved MCP client for module queries")
+        matches = [c for c in call("clients?" + urlencode({"clientId": name})) if c["clientId"] == name]
+        if len(matches) != 1 or matches[0].get("protocol") != "openid-connect":
+            raise ValueError("Expected one existing OIDC query client")
+        target = matches[0]["id"]
+        for model in missing_audiences(call, target, ["campus-institutions"]):
+            missing.append(name + " -> campus-institutions")
+            audience_changes.append((target, model))
     for item in missing:
         print("Missing:", item)
     if missing and apply:
@@ -67,7 +80,9 @@ def bootstrap(call, client, apply=False):
         reconcile_groups(call, records, GROUPS)
         if mapper_target:
             call("clients/" + mapper_target + "/protocol-mappers/models", MAPPER)
-        return bootstrap(call, client)
+        for target, model in audience_changes:
+            call("clients/" + target + "/protocol-mappers/models", model)
+        return bootstrap(call, client, query_clients=query_clients)
     if missing:
         return 1
     print("Verified World Forge roles, groups and browser groups claim.")
@@ -78,6 +93,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help="Add missing definitions and verify")
     parser.add_argument("--browser-client", required=True, help="Campus sign-in client ID")
+    parser.add_argument("--query-client", action="append", default=[],
+                        help="Approved MCP client to receive the campus-institutions audience (repeatable)")
     args = parser.parse_args()
     secret = os.environ.get(SECRET)
     if not secret and sys.stdin.isatty():
@@ -86,7 +103,7 @@ def main():
         parser.error("Supply " + SECRET + " from the secret manager")
     call = admin_api({"KEYCLOAK_URL": "https://sso.aethericforge.ca", "KEYCLOAK_REALM": "int.aethericforge.ca",
                       "PROVISIONER_CLIENT": "provisioner", SECRET: secret})
-    return bootstrap(call, args.browser_client, args.apply)
+    return bootstrap(call, args.browser_client, args.apply, query_clients=args.query_client)
 
 
 if __name__ == "__main__":
