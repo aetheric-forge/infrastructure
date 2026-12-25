@@ -11,8 +11,8 @@ ROLES = json.loads(Path(__file__).with_name("campus-roles.json").read_text())
 GROUPS = json.loads(Path(__file__).with_name("campus-groups.json").read_text())
 
 
-def reconcile_groups(call, records):
-    for name, role in GROUPS.items():
+def reconcile_groups(call, records, groups=GROUPS):
+    for name, role in groups.items():
         path = "group-by-path/" + quote(name, safe="")
         try:
             group = call(path)
@@ -39,10 +39,10 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def reconcile_roles(call, admin="forge-admin", *, check=False):
+def reconcile_roles(call, admin="forge-admin", *, check=False, definitions=ROLES):
     """Only access realm role endpoints. Report missing roles and edges in check mode."""
     missing_items = []
-    roles = dict(ROLES)
+    roles = dict(definitions)
     if admin != "forge-admin":
         if admin in roles or not admin or admin.startswith("campus:"):
             raise ValueError("Invalid admin role")
