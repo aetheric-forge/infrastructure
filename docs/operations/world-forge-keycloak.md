@@ -1,18 +1,27 @@
-# World Forge Keycloak bootstrap
+# World Forge Keycloak configuration
 
-Use the existing provisioner service account in int.aethericforge.ca. The script requests a client-credentials token over HTTPS at sso.aethericforge.ca. It uses the existing internal realm admin API helper. Use the **browser** application’s Keycloak client ID from Campus sign-in configuration for the mapper. This differs from the provisioner credential.
+Deploy Web with internal Reader, Creator and Contributor enforcement first.
+Check browser access and MCP discovery and query with a current Reader.
+Verify denial after revocation in a test environment. Keep the browser groups
+mapper and /forge-admins for root administration. Preserve Campus entry,
+identity permissions, LDAP memberships and client audiences.
 
-| Root group and composite realm role | Effective permissions |
-| --- | --- |
-| world-visitor | campus:world:read |
-| world-creator | campus:world:read, campus:world:create |
-| world-contributor | campus:world:read, campus:world:contribute |
-| world-gm | campus:world:read, campus:world:campaign:gm |
-| world-player | campus:world:read, campus:world:campaign:play |
+## Retire obsolete realm roles
 
-Game Room belongs to World Forge. The two campaign groups indicate eligibility. Each requires a separate assignment in a campaign before accessing its private material. Neither implies the other, world creation or Genesis editing. Existing extra grants are preserved. Check those separately. Campaign operations are not enabled by this bootstrap.
+Inventory the realm and save existing mappings for rollback. Check other clients
+and composite parents for dependencies before removal. In the internal realm,
+remove the world-visitor inheritance from world-gm and world-player. Keep their
+respective campus:world:campaign:gm and campus:world:campaign:play permissions.
+Remove the world-creator, world-contributor and world-visitor realm roles,
+then campus:world:create, campus:world:contribute and campus:world:read.
+Leave directory groups intact. Bootstrap is additive and never deletes roles.
 
-Both write roles include the visitor role. Assign both groups to a person who needs both operations. Campus checks the groups claim and active World Forge participation for writes. Assigning only a realm role does not establish membership or admission. Reading remains open to authenticated users unless WorldForge__RequireVisitorGroup=true.
+Run `python3 -B scripts/keycloak/bootstrap_world_forge.py --check-retirement`
+with the provisioner credential below. Exit 0 means all six are absent, 1 lists
+remaining roles and 2 indicates an error. Refresh sessions and verify the
+catalogue again. Restore reviewed mappings before rolling back to a legacy host.
+
+## Campaign roles and client configuration
 
 From the infrastructure checkout, set CAMPUS_BROWSER_CLIENT to the approved browser client ID. Inject KEYCLOAK_INTERNAL_PROVISIONER_CLIENT_SECRET via the secret manager or enter it at the hidden prompt. Keep credentials out of shell arguments and logs.
 
@@ -32,4 +41,4 @@ Run offline tests with `python3 -B -m unittest discover -s scripts/keycloak`.
 
 ## Optional Campus query audience
 
-For the read-only catalogue pilot, add `--query-client "$APPROVED_MCP_CLIENT"` to the check command and, after review, to the apply command. Repeat the flag per approved OIDC client. This adds only the `campus-institutions` access-token audience to those clients. It grants no membership, role or campaign assignment. Keep the existing MCP audience and verify effective `campus:identity:read` and `campus:world:read` with a fresh token. No query client is selected by default.
+For the read-only catalogue pilot, add `--query-client "$APPROVED_MCP_CLIENT"` to the check command and, after review, to the apply command. Repeat the flag per approved OIDC client. This adds only the `campus-institutions` access-token audience to those clients. It grants no membership, role or campaign assignment. Keep the existing MCP audience and verify effective `campus:identity:read` and an institution-wide Reader grant with a fresh token. No query client is selected by default.

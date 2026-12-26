@@ -73,7 +73,7 @@ class WorldForgeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             wf.bootstrap(self.call, "campus", True)
         self.mappers.clear()
-        self.groups["world-creator"] = []
+        self.groups["world-gm"] = []
         self.members.append({"id": "existing"})
         with self.assertRaises(ValueError):
             wf.bootstrap(self.call, "campus", True)
@@ -86,13 +86,14 @@ class WorldForgeTests(unittest.TestCase):
             self.assertEqual("provisioner", api.call_args.args[0]["PROVISIONER_CLIENT"])
             self.assertFalse(self.writes)
 
-    def test_campaign_roles_are_independent_and_only_inherit_visitor(self):
+    def test_campaign_roles_are_independent_without_visitor(self):
         wf.bootstrap(self.call, "campus", True)
         for name, permission in [("world-gm", "gm"), ("world-player", "play")]:
             self.assertEqual([self.roles[name]], self.groups[name])
-            self.assertEqual({"world-visitor", "campus:world:campaign:" + permission},
+            self.assertEqual({"campus:world:campaign:" + permission},
                              {r["name"] for r in self.edges[name]})
-        self.assertEqual([self.roles["campus:world:read"]], self.edges["world-visitor"])
+        self.assertFalse(set(wf.RETIRED).intersection(self.roles))
+        self.assertFalse(set(wf.RETIRED).intersection(self.groups))
         self.assertFalse(self.agent_mappers)
 
     def test_module_audience_is_explicit_and_idempotent(self):
@@ -111,3 +112,14 @@ class WorldForgeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             wf.bootstrap(self.call, "campus", True, query_clients=["campus"])
         self.assertFalse(self.writes)
+
+    def test_retirement_check_is_read_only(self):
+        self.assertEqual(0, wf.check_retirement(self.call))
+        self.roles["campus:world:read"] = dict(id="old")
+        self.assertEqual(1, wf.check_retirement(self.call))
+        self.assertFalse(self.writes)
+        with self.assertRaises(HTTPError):
+            wf.check_retirement(self.forbidden)
+
+    def forbidden(self, path):
+        raise HTTPError(path, 403, "forbidden", {}, None)
