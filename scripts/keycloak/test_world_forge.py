@@ -59,10 +59,8 @@ class WorldForgeTests(unittest.TestCase):
         self.assertEqual(1, wf.bootstrap(self.call, "campus"))
         self.assertFalse(self.writes)
         self.assertEqual(0, wf.bootstrap(self.call, "campus", True))
-        self.assertEqual(set(wf.GROUPS), set(self.groups))
-        for name, children in wf.ROLES.items():
-            self.assertEqual([self.roles[name]], self.groups[name])
-            self.assertEqual(children, [role["name"] for role in self.edges[name]])
+        self.assertFalse(self.roles)
+        self.assertFalse(self.groups)
         self.assertEqual([wf.MAPPER], self.mappers)
         self.writes.clear()
         self.assertEqual(0, wf.bootstrap(self.call, "campus", True))
@@ -72,12 +70,6 @@ class WorldForgeTests(unittest.TestCase):
         self.mappers.append(dict(wf.MAPPER, config={"claim.name": "groups", "full.path": "false"}))
         with self.assertRaises(ValueError):
             wf.bootstrap(self.call, "campus", True)
-        self.mappers.clear()
-        self.groups["world-gm"] = []
-        self.members.append({"id": "existing"})
-        with self.assertRaises(ValueError):
-            wf.bootstrap(self.call, "campus", True)
-        self.assertFalse(self.writes)
 
     def test_provisioner_credential_and_default_read_only(self):
         with patch.dict("os.environ", {wf.SECRET: "synthetic"}), patch.object(wf, "admin_api", return_value=self.call) as api, \
@@ -86,15 +78,15 @@ class WorldForgeTests(unittest.TestCase):
             self.assertEqual("provisioner", api.call_args.args[0]["PROVISIONER_CLIENT"])
             self.assertFalse(self.writes)
 
-    def test_campaign_roles_are_independent_without_visitor(self):
-        wf.bootstrap(self.call, "campus", True)
-        for name, permission in [("world-gm", "gm"), ("world-player", "play")]:
-            self.assertEqual([self.roles[name]], self.groups[name])
-            self.assertEqual({"campus:world:campaign:" + permission},
-                             {r["name"] for r in self.edges[name]})
-        self.assertFalse(set(wf.RETIRED).intersection(self.roles))
-        self.assertFalse(set(wf.RETIRED).intersection(self.groups))
-        self.assertFalse(self.agent_mappers)
+    def test_existing_groups_are_preserved_and_reported(self):
+        self.groups["world-gm"] = []
+        self.members.append({"id": "existing"})
+        self.assertEqual(0, wf.bootstrap(self.call, "campus", True))
+        self.assertEqual({"world-gm": []}, self.groups)
+        self.assertEqual(1, wf.check_retirement(self.call))
+        self.assertFalse(self.roles)
+        self.assertEqual(10, len(set(wf.RETIRED)))
+        self.assertEqual(5, len(set(wf.RETIRED_GROUPS)))
 
     def test_module_audience_is_explicit_and_idempotent(self):
         clients = ["agent", "agent"]
