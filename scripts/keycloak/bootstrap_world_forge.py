@@ -4,16 +4,15 @@ from getpass import getpass
 import os
 import sys
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from bootstrap_campus import admin_api, default_mappers, missing_audiences, reconcile_groups, reconcile_roles
 
+RETIRED = ("world-visitor", "world-creator", "world-contributor",
+           "campus:world:read", "campus:world:create", "campus:world:contribute")
 ROLES = {
-    "world-visitor": ["campus:world:read"],
-    "world-creator": ["world-visitor", "campus:world:create"],
-    "world-contributor": ["world-visitor", "campus:world:contribute"],
-    "world-gm": ["world-visitor", "campus:world:campaign:gm"],
-    "world-player": ["world-visitor", "campus:world:campaign:play"],
+    "world-gm": ["campus:world:campaign:gm"],
+    "world-player": ["campus:world:campaign:play"],
 }
 GROUPS = {name: name for name in ROLES}
 SECRET = "KEYCLOAK_INTERNAL_PROVISIONER_CLIENT_SECRET"
@@ -24,6 +23,21 @@ MAPPER = {
     "config": {"claim.name": "groups", "full.path": "true", "id.token.claim": "true",
                "access.token.claim": "false", "userinfo.token.claim": "false"},
 }
+
+
+def check_retirement(call):
+    remaining = []
+    for name in RETIRED:
+        try:
+            call("roles/" + quote(name, safe=""))
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+        else:
+            remaining.append(name)
+    for name in remaining:
+        print("Legacy realm role still present:", name)
+    return int(bool(remaining))
 
 
 def inspect(call, client):
@@ -92,10 +106,16 @@ def bootstrap(call, client, apply=False, *, query_clients=()):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help="Add missing definitions and verify")
-    parser.add_argument("--browser-client", required=True, help="Campus sign-in client ID")
+    parser.add_argument("--check-retirement", action="store_true", help="Check legacy realm role removal without writes")
+    parser.add_argument("--browser-client", help="Campus sign-in client ID")
     parser.add_argument("--query-client", action="append", default=[],
                         help="Approved MCP client to receive the campus-institutions audience (repeatable)")
     args = parser.parse_args()
+    if args.check_retirement:
+        if args.apply or args.browser_client or args.query_client:
+            parser.error("Use --check-retirement alone")
+    elif not args.browser_client:
+        parser.error("Specify --browser-client")
     secret = os.environ.get(SECRET)
     if not secret and sys.stdin.isatty():
         secret = getpass("Keycloak provisioner client secret: ")
@@ -103,6 +123,8 @@ def main():
         parser.error("Supply " + SECRET + " from the secret manager")
     call = admin_api({"KEYCLOAK_URL": "https://sso.aethericforge.ca", "KEYCLOAK_REALM": "int.aethericforge.ca",
                       "PROVISIONER_CLIENT": "provisioner", SECRET: secret})
+    if args.check_retirement:
+        return check_retirement(call)
     return bootstrap(call, args.browser_client, args.apply, query_clients=args.query_client)
 
 
