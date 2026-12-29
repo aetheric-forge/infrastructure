@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ssh-add 2>/dev/null || true
 
 ########################################
 # Config
@@ -12,7 +11,10 @@ export SCRIPTS_DIR="$ROOT_DIR/scripts"
 source "$SCRIPTS_DIR/lib/paths.sh"
 source "$SCRIPTS_DIR/lib/civo-loadbalancers.sh"
 
+unset CLOUD
 source "$ROOT_DIR/.env"
+source "$ROOT_DIR/scripts/lib/cloud-only.sh"
+ssh-add 2>/dev/null || true
 
 CLUSTER_DEPLOYMENT_ROOT="$ROOT_DIR/clusters/single/$ENVIRONMENT"
 if [[ "$CLOUD" == "civo" ]]; then

@@ -41,3 +41,20 @@ debug-cluster:
 
 destroy-universe:
 	./scripts/destroy.sh
+
+# Arguments are passed through the environment, never interpolated into shell code.
+.PHONY: profile-save profile-amend profile-show profile-render profile-check
+profile-save profile-amend:
+	@./scripts/configure.sh --environment "$$ENVIRONMENT" --context "$$CONTEXT" save --input "$$PROFILE" $(if $(filter profile-amend,$@),--amend)
+profile-show profile-render profile-check:
+	@./scripts/configure.sh --environment "$$ENVIRONMENT" --context "$$CONTEXT" $(@:profile-%=%)
+
+.PHONY: storage-template storage-new storage-retained
+storage-template:
+	@./scripts/configure.sh --environment "$$ENVIRONMENT" --context "$$CONTEXT" storage template "$$WORKLOAD"
+storage-new storage-retained:
+	@./scripts/configure.sh --environment "$$ENVIRONMENT" --context "$$CONTEXT" storage $(@:storage-%=%) "$$WORKLOAD" --mount "$$NFS_MOUNT"
+
+.PHONY: platform-render
+platform-render:
+	@./scripts/configure.sh --environment "$$ENVIRONMENT" --context "$$CONTEXT" platform render --cache "$$PLATFORM_CACHE"

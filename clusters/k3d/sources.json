@@ -1,0 +1,54 @@
+{
+  "argo-cd-9.7.0.tgz": {
+    "sha256": "d6dc1d543b6a6e6467475b4e38ddc9451a41782e988828a82d45411bf30c0158",
+    "url": "https://github.com/argoproj/argo-helm/releases/download/argo-cd-9.7.0/argo-cd-9.7.0.tgz"
+  },
+  "cert-manager-v1.18.2.tgz": {
+    "sha256": "daddf7af7b1f0eaaa10edd790aefa0bd8c2b07830febf659460d843217f5b3c5",
+    "url": "https://charts.jetstack.io/charts/cert-manager-v1.18.2.tgz"
+  },
+  "cloudnative-pg-0.24.0.tgz": {
+    "sha256": "30d4a809dc734ad7cb87190a2e14ab4f18ca5ce9ab2e7a05cf2fc48a015be853",
+    "url": "https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.24.0/cloudnative-pg-0.24.0.tgz"
+  },
+  "external-dns-1.24.0.tgz": {
+    "sha256": "ebd3e13e32fca4aabf9d07090cca8c4bf4f73bcc89e5254e5650388bdac2e34a",
+    "url": "https://github.com/kubernetes-sigs/external-dns/releases/download/external-dns-helm-chart-1.24.0/external-dns-1.24.0.tgz"
+  },
+  "ingress-nginx-4.13.3.tgz": {
+    "sha256": "616437d8121bd8b558bd3651c00ded094649235f714f0a6980fbb76bf5ba59b0",
+    "url": "https://github.com/kubernetes/ingress-nginx/releases/download/helm-chart-4.13.3/ingress-nginx-4.13.3.tgz"
+  },
+  "keycloakrealmimports.k8s.keycloak.org-v1.yml": {
+    "sha256": "4b2220309a91f04e7b561fe1c3bdabe112612842d3e2658193e364721579d762",
+    "url": "https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/26.6.3/kubernetes/keycloakrealmimports.k8s.keycloak.org-v1.yml"
+  },
+  "keycloaks.k8s.keycloak.org-v1.yml": {
+    "sha256": "846783b8de418a5b4187705d9f651af46d1740df58fa4b4348b5e10a91e1678a",
+    "url": "https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/26.6.3/kubernetes/keycloaks.k8s.keycloak.org-v1.yml"
+  },
+  "kubernetes.yml": {
+    "sha256": "8da12427dcb70b5c5178a286c355a8389791b7bbdd1b8dc18a5db9db7e02a6f6",
+    "url": "https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/26.6.3/kubernetes/kubernetes.yml"
+  },
+  "metallb-0.15.2.tgz": {
+    "sha256": "4f0fc313cd97819a1c78fff0a389dfe1c9f98bc490f33f521317475df1d7b873",
+    "url": "https://github.com/metallb/metallb/releases/download/metallb-chart-0.15.2/metallb-0.15.2.tgz"
+  },
+  "mongo.tgz": {
+    "sha256": "3422ce9fdf9a5c178acfe888eeb6233b2f2c0b57211ef91b6d376fe2eef522b9",
+    "url": "https://codeload.github.com/mongodb/mongodb-kubernetes-operator/tar.gz/refs/tags/v0.12.0"
+  },
+  "rabbit.yml": {
+    "sha256": "d859369dc044d765f316fe50dbc45368ef99a99bc4d1268ae6187d7a98b319bd",
+    "url": "https://github.com/rabbitmq/cluster-operator/releases/download/v2.21.1/cluster-operator.yml"
+  },
+  "seaweedfs-4.48.0.tgz": {
+    "sha256": "fa9beb4b68ee1e56129779643194968210381a33caf47fc177fd17d43efb686e",
+    "url": "https://seaweedfs.github.io/seaweedfs/helm/seaweedfs-4.48.0.tgz"
+  },
+  "velero-11.1.1.tgz": {
+    "sha256": "4e0ac69d95a5a6d54b7332f94b698061759eee649b5b469b4df3ece0507b95a4",
+    "url": "https://github.com/vmware-tanzu/helm-charts/releases/download/velero-11.1.1/velero-11.1.1.tgz"
+  }
+}

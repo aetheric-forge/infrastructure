@@ -3,6 +3,9 @@ set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/paths.sh"
 
+if [[ "$#" -gt 0 ]]; then
+    exec python3 "$SCRIPTS_DIR/profiles.py" "$@"
+fi
 ENV_FILE="$ROOT_DIR/.env"
 # Force IPv4: plain `curl ifconfig.me` returns v6 on a dual-stack/v6-only
 # host, and every /32 CIDR below assumes an IPv4 address. Outbound IPv4
@@ -60,7 +63,8 @@ prompt_optional() {
 
 TMP=$(mktemp)
 
-CLOUD=$(prompt "CLOUD" "Cloud type (aws/civo/gcp/local)" "local")
+CLOUD=$(prompt "CLOUD" "Legacy cloud provider (aws/civo/gcp)" "")
+source "$ROOT_DIR/scripts/lib/cloud-only.sh"
 echo "CLOUD=$CLOUD" >>"$TMP"
 
 if [ "$CLOUD" == "aws" ]; then
