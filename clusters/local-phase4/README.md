@@ -164,11 +164,21 @@ Use pending for outstanding custody, recovery, forwarding, issuer import or DNS 
 
 Alternatively set PLATFORM_CACHE and PHASE4_OUTPUT on the make command to render into a fresh directory in one step. No deployment is performed. A preview omits dns-enabled.yaml. The private writer enable choice defaults to no on every run. Compare key names across hosts before activation. Sibling profile checks cover only profiles stored together. Use the profile's root and sha256 fields for both trust and issuer stages. Keep issuer and DNS Secret delivery in the approved custody and credential systems.
 
-## Create from a saved profile
+## Plan and deploy from a saved profile
 
-From the repository root, merge the three path settings in .env.example into a local .env if desired. Existing shell environment variables take precedence. The local commands parse just those directory keys without evaluating shell code. Never store secret values there for this workflow.
+From the repository root, optionally merge the three directory settings from .env.example into .env. Environment variables take precedence. The local commands never evaluate .env as shell code.
 
     make configure
+    make plan universe
     make create universe
 
-The universe command lists saved dev, qa and prod profiles and requires an explicit selection, including when only one exists. A blank answer cancels. Choose render to preview without a cluster connection. For a live stage log into the matching host first and select one approved stage at a time in the order above. The deployment helper requires explicit environment/stage confirmation. It never switches context, recreates a cluster or runs the legacy lifecycle. If no profile exists the command stops. The legacy create.sh entry point remains separate. Do not invoke it for these local clusters.
+Choose a saved profile by name on the correct host. The plan uses a temporary render and live reads. SKIP means the rendered fields match and applicable readiness checks passed. APPLY identifies the next reconciliation. BLOCK lists missing prerequisites. WAIT means the stage depends on that earlier result. The plan does not invoke deployment helpers or write cluster resources.
+
+Create requests one explicit confirmation such as dev/deploy after profile selection. It checks host, context and namespace UID, then works through manager, step, trust, issuer, routes, dns-preview and dns-enable in order. Each change is checked again before proceeding. A first error or unmet prerequisite stops the run. Resolve it and rerun the same command. No progress file is required. An active private writer is never intentionally scaled down by preview. Publication still requires an enabled profile and reviewed credentials. A disabled profile stops at the publication gate.
+
+    make create universe STAGE=render
+    make create universe STAGE=issuer
+
+Use STAGE=render for an offline persistent preview. Other individual stages check their prerequisites and stop if an earlier stage is incomplete. Direct deploy.sh commands above remain available for targeted maintenance. New profiles do not select public publication or production traffic changes.
+
+This workflow orchestrates the local Phase 4 resources in this checkout. It requires existing clusters and approved storage, signing material and application releases. It checks Service ports and ready EndpointSlices before enabling Traefik routes. Physical custody, host forwarding, credential delivery, workstation trust and manual Pi-hole records remain outside the cluster deployment. Never run the legacy create.sh path for these local environments.

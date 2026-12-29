@@ -5,7 +5,7 @@ CLUSTER_DIR := $(SCRIPTS_DIR)/pulumi/cluster
 
 STAGES := foundation wireguard cluster platform step-ca verify
 
-.PHONY: create destroy configure wireguard create-universe destroy-universe \
+.PHONY: plan plan-universe create destroy configure wireguard create-universe destroy-universe \
 	create-platform-services debug-cluster $(addprefix create-,$(STAGES)) $(addprefix create-from-,$(STAGES))
 
 destroy:
@@ -22,8 +22,15 @@ create:
 configure:
 	@python3 -B clusters/local-phase4/configure.py
 
+plan:
+	@test "$(word 2,$(MAKECMDGOALS))" = universe || { echo "Use make plan universe"; exit 2; }
+	@$(MAKE) plan-universe
+
+plan-universe:
+	@python3 -B clusters/local-phase4/universe.py plan
+
 create-universe:
-	@python3 -B clusters/local-phase4/universe.py
+	@python3 -B clusters/local-phase4/universe.py create
 
 $(addprefix create-,$(STAGES)): create-%:
 	./scripts/create.sh --only $*

@@ -22,8 +22,10 @@ apply() {
     k apply --server-side --field-manager=forge-local-v2 -f "$dir/$1.yaml"
 }
 verify
-read -r -p "Enter $envname/$stage to continue: " answer
-[[ "$answer" = "$envname/$stage" ]]
+if [[ "${FORGE_RUN_TARGET:-}" != "$envname/$stage" ]]; then
+    read -r -p "Enter $envname/$stage to continue: " answer
+    [[ "$answer" = "$envname/$stage" ]]
+fi
 case "$stage" in
 manager)
     apply namespaces
@@ -69,6 +71,8 @@ routes)
     apply routes
     ;;
 dns-preview)
+    replicas=$(k -n external-dns get deployment dns-private-external-dns --ignore-not-found -o jsonpath='{.spec.replicas}')
+    [[ -z "$replicas" || "$replicas" = 0 ]] || { echo "Active DNS writer left running" >&2; exit 1; }
     apply dns-preview
     k wait --for=condition=Established crd/dnsendpoints.externaldns.k8s.io --timeout=60s
     apply records
