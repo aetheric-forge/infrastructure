@@ -90,3 +90,6 @@ scripts/pulumi/cluster/platform-config.yaml
 scripts/pulumi/cluster/platform-core.yaml
 scripts/pulumi/cluster/platform-operators.yaml
 scripts/pulumi/cluster/platform-services.yaml
+
+# Track the root local profile template only.
+!/.env.example

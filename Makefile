@@ -20,10 +20,10 @@ create:
 	@:
 
 configure:
-	./scripts/configure.sh
+	@python3 -B clusters/local-phase4/configure.py
 
 create-universe:
-	./scripts/create.sh
+	@python3 -B clusters/local-phase4/universe.py
 
 $(addprefix create-,$(STAGES)): create-%:
 	./scripts/create.sh --only $*
