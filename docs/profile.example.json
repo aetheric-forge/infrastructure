@@ -1,0 +1,24 @@
+{
+  "shared": {
+    "dns_host": "dns.example.invalid",
+    "nfs_host": "erwin.int.aethericforge.ca",
+    "ldap_uri": "ldaps://ldap.example.invalid:636"
+  },
+  "profile": {
+    "target": {
+      "host": "vulcan",
+      "context": "replace-with-admin-context",
+      "kubeconfig": "/private/dev/kubeconfig",
+      "server": "https://api.example.invalid:6443",
+      "kube_system_uid": "REPLACE-WITH-ADMIN-VERIFIED-UID"
+    },
+    "settings": {"public_dns": false, "public_acme": "disabled"},
+    "secret_files": {
+      "external_dns_tsig": "/private/dev/dns",
+      "cert_manager_tsig": "/private/dev/acme",
+      "ldap_bind": "/private/dev/bind",
+      "cloudflare_dns": null,
+      "cloudflare_acme": null
+    }
+  }
+}
