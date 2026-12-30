@@ -1,4 +1,4 @@
-"""Configure one local environment, without reading or writing any credential."""
+"""Configure local profiles and optionally collect missing credentials."""
 import ipaddress
 import json
 import os
@@ -8,6 +8,7 @@ import tempfile
 
 from render import CA, HOSTS, ZONE, build, check, dynamic
 from local_paths import paths
+from local_credentials import collect_credentials
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -23,7 +24,7 @@ def ask(label, default="", pattern=None):
 def collect(env, prior):
     host, ip, uid = HOSTS[env]
     print(f"{env.upper()} on {host}, context k3d-aetheric-{env}, kube-system {uid}")
-    print("References only. Never paste passwords, keys, tokens or certificate content.")
+    print("Profile fields take references only. Enter secrets only at the separate hidden prompts.")
     print("Private create-only A + TXT in", ZONE, "for", ", ".join(dynamic(env)))
     print("Public DNS disabled. LAN target", ip, "TXT owner", f"aetheric-forge-{env}-private")
     values = dict(environment=env, host=host, uid=uid, lan=ip, context="k3d-aetheric-"+env,
@@ -92,7 +93,8 @@ def validate(v,env):
 
 
 def main():
-    mode=os.environ.get("CONFIGURE_MODE") or ask("Deployment mode (local/legacy)", "local","local|legacy")
+    only = os.environ.get("CREDENTIALS_ONLY") == "yes"
+    mode = "local" if only else os.environ.get("CONFIGURE_MODE") or ask("Deployment mode (local/legacy)", "local","local|legacy")
     if mode=="legacy":
         os.execv(str(ROOT/"scripts/configure.sh"),["configure.sh"])
     check(mode=="local","unknown mode")
@@ -104,6 +106,11 @@ def main():
     check(folder.stat().st_uid==os.getuid() and not folder.stat().st_mode & 0o077,"require a private directory")
     path=folder/(env+".json")
     prior=json.loads(path.read_text()) if path.exists() else {}
+    if only:
+        check(prior, "configure the local profile first")
+        validate(prior,env)
+        collect_credentials(prior)
+        return
     values=collect(env,prior)
     for e in set(HOSTS)-{env}:
         sibling=folder/(e+".json")
@@ -118,6 +125,9 @@ def main():
         json.dump(values,f,indent=2)
     os.replace(f.name,path)
     print("Saved",path,"(no cluster or DNS changes)")
+    if (Path.home()/".config/aetheric-forge/infrastructure/profiles.json").is_file() and \
+            ask("Collect missing local TSIG and LDAP credentials (yes/no)", "no", "yes|no") == "yes":
+        collect_credentials(values)
     if os.environ.get("PLATFORM_CACHE") and os.environ.get("PHASE4_OUTPUT"):
         build(env,Path(os.environ["PLATFORM_CACHE"]),Path(os.environ["PHASE4_OUTPUT"]),profile=values)
 
@@ -125,5 +135,5 @@ def main():
 if __name__=="__main__":
     try:
         main()
-    except (ValueError,KeyError,EOFError) as exc:
+    except (ValueError,KeyError,EOFError,OSError,KeyboardInterrupt) as exc:
         raise SystemExit(f"Configuration stopped: {exc}") from None
