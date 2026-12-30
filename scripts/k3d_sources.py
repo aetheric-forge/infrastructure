@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-from urllib.request import urlopen
+from urllib.request import urlopen, Request
 
 import yaml
 
@@ -34,7 +34,11 @@ def fetch(cache):
         path = cache / name
         if not path.exists():
             with tempfile.NamedTemporaryFile(dir=cache) as handle:
-                with urlopen(item["url"], timeout=90) as response:
+                request = Request(
+                              item["url"],
+                              headers={"User-Agent": "AethericForge-SourceFetcher/1.0"}
+                          )
+                with urlopen(request, timeout=90) as response:
                     handle.write(response.read())
                 handle.flush()
                 verified(Path(handle.name), name)
