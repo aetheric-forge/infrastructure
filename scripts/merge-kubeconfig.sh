@@ -2,11 +2,10 @@
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/paths.sh"
+unset CLOUD
 source "$ROOT_DIR/.env"
+source "$ROOT_DIR/scripts/lib/cloud-only.sh"
 
-if [ "$CLOUD" = "local" ]; then
-	exit 0
-fi
 
 CLUSTER_NAME="${ORG_NAME}-${SYSTEM_NAME}-${ENVIRONMENT}"
 TMP=$(mktemp)

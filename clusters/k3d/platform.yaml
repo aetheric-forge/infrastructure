@@ -1,0 +1,89 @@
+# Shared root. Requires are graph edges. Holds cannot be overridden by a CLI flag.
+namespaces: {}
+network:
+  requires: [namespaces]
+  hold: Confirm k3d service LB, Traefik, address pools, private routing and Hermes port isolation
+metallb: {requires: [network]}
+pool:
+  requires: [metallb]
+  hold: Administrator must approve the environment-specific address pool and L2 advertisement
+ingress:
+  requires: [pool]
+  hold: Review retired ingress-nginx controller and admission hook lifecycle before use
+cert-manager:
+  requires: [namespaces]
+  hold: Managed by the local Phase 4 universe workflow
+dns-private:
+  requires: [namespaces]
+  hold: Phase 4 RFC2136 split horizon, zone scope, TSIG and owned record preview
+dns-public:
+  requires: [namespaces]
+  hold: Phase 4 opt-in Cloudflare controller, independent credentials and ownership preview
+cnpg: {requires: [namespaces]}
+mongo-operator: {requires: [namespaces]}
+rabbit-operator: {requires: [namespaces]}
+keycloak-operator: {requires: [namespaces]}
+step-ca:
+  requires: [storage-step-ca]
+  hold: Superseded by the Phase 4 private ACME signer. Use only storage-step-ca here.
+trust:
+  requires: [step-ca, cert-manager, dns-private]
+  hold: Phase 4 internal issuer, root distribution, solver and resolution from issuers
+public-tls:
+  requires: [cert-manager]
+  hold: Phase 4 public DNS-01 or externally supplied trusted Web and SSO certificates
+s3-route:
+  requires: [trust, ingress]
+  secrets: [seaweedfs/seaweedfs-s3-tls, seaweedfs/seaweedfs-s3-upstream-ca]
+seaweedfs:
+  requires: [storage-seaweedfs, s3-route]
+  secrets: [seaweedfs/seaweedfs-s3-config]
+  hold: Verify exclusive master, filer, IAM and volume persistence on the enrolled directory
+s3-access:
+  requires: [seaweedfs]
+  hold: Verify signed S3 access, original repository identity and Phase 5 bucket prerequisites
+postgres:
+  requires: [storage-postgres, cnpg, s3-access]
+  secrets: [forge-db/forge-cnpg-superuser, forge-db/forge-db-backup-s3, forge-db/step-ca-root-ca]
+  hold: Validate CNPG serial, labels, adoption, ownership, fencing and WAL restore
+pg-backup:
+  requires: [postgres]
+  hold: Verify recovery complete and authorize archival writes
+mongo:
+  requires: [storage-mongo, storage-mongo-logs, mongo-operator]
+  secrets: [forge-mongo/forge-mongo-admin]
+  hold: Resolve WiredTiger NFS locking, dual PVC adoption, fsGroup and agent access
+rabbitmq:
+  requires: [storage-rabbitmq, rabbit-operator, trust, ingress]
+  secrets: [rabbitmq/rabbitmq-server-tls, rabbitmq/step-ca-root-ca, rabbitmq/rabbitmq-admin-tls]
+  hold: Verify RabbitMQ ordinal, cookie, operator ownership and durable queue replay
+redis:
+  requires: [storage-redis]
+  secrets: [redis/redis-auth]
+keycloak-db:
+  requires: [postgres]
+  hold: Phase 5 confirm database ownership and synchronized credentials before Keycloak startup
+keycloak:
+  requires: [keycloak-db, keycloak-operator, public-tls, ingress, dns-private]
+  secrets: [keycloak-system/forge-keycloak-admin, keycloak-system/forge-keycloak-db, keycloak-system/forge-keycloak-tls]
+institution:
+  requires: [keycloak]
+  hold: Phase 4 and 5 verify issuer, shared LDAP federation, groups, clients and audiences
+console:
+  requires: [institution, seaweedfs]
+  secrets: [seaweedfs/seaweedfs-console-oauth, seaweedfs/seaweedfs-console-tls]
+  hold: Verify console data is reproducible and OIDC role mapping is provisioned
+velero:
+  requires: [s3-access, trust]
+  secrets: [velero/cloud-credentials]
+  hold: Inject matching CA and verify retained repository prefix and read-only inventory
+schedule:
+  requires: [velero]
+  hold: Approve retention, write access, exclusion audit and independent restore test
+argocd:
+  requires: [institution, trust, ingress]
+  secrets: [argocd/argocd-keycloak-oidc, argocd/argocd-tls]
+  hold: Confirm scoped application permissions and OIDC login before activation
+provisioning:
+  requires: [institution, redis, mongo, rabbitmq, s3-access]
+  hold: Phase 5 validate authenticated database, cache, queue and application storage operations

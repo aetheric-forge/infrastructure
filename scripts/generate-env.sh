@@ -4,7 +4,9 @@ set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/paths.sh"
 
 set -a
+unset CLOUD
 source "$ROOT_DIR/.env"
+source "$ROOT_DIR/scripts/lib/cloud-only.sh"
 set +a
 
 echo "⚙️  Generating .env.pulumi.generated"

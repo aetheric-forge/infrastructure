@@ -6,10 +6,12 @@ import subprocess
 import yaml
 
 from private_acme import attach
+from step_storage import bindings
+from step_material import material
 from render import check
 
 HERE = Path(__file__).resolve().parent
-ORDER = ("manager", "step", "trust", "issuer", "routes", "dns-preview", "dns-enable")
+ORDER = ("manager", "storage-step-ca", "step-material", "step", "trust", "issuer", "routes", "dns-preview", "dns-enable")
 
 
 def contains(actual, desired):
@@ -65,9 +67,12 @@ class Live:
     def docs(self,name):
         return list(yaml.safe_load_all((self.directory/(name+".yaml")).read_text()))
 
-    def matches(self,name):
+    def inventory(self,name):
         data=json.loads(self.get("-f",str(self.directory/(name+".yaml"))) or "{}")
-        live={identity(x):x for x in data.get("items",[data] if data else [])}
+        return {identity(x):x for x in data.get("items",[data] if data else [])}
+
+    def matches(self,name):
+        live=self.inventory(name)
         for item in self.docs(name):
             current=live.get(identity(item))
             if not current or not contains(current,item) or not ready(current):
@@ -86,22 +91,46 @@ class Live:
         self.require("root","sha256","custody","recovery","issuer_delivery")
         return attach(self.directory/"issuer.template.json", self.v["root"], self.v["sha256"])
 
-    def step_inputs(self):
-        missing=[]
-        pvc=self.one("pvc","step-ca-data","step-ca")
-        if pvc.get("status",{}).get("phase")!="Bound":
-            missing.append("Bound PVC step-ca/step-ca-data")
-        else:
-            sc=pvc["spec"].get("storageClassName")
-            check(sc and sc!="local-path" and self.one("storageclass",sc).get("provisioner")==
-                  "kubernetes.io/no-provisioner", "Step CA requires approved retained storage")
-        if not self.one("configmap","step-ca-chain","step-ca"):
-            missing.append("ConfigMap step-ca/step-ca-chain")
-        if not self.secret("step-ca","step-ca-signer"):
-            missing.append("Secret step-ca/step-ca-signer")
-        missing.extend(k for k in ("custody","recovery","issuer_delivery")
-                       if self.v.get(k,"pending")=="pending")
-        check(not missing,"required: "+", ".join(missing))
+    def missing(self, stage):
+        if stage == "storage-step-ca":
+            return bindings(self, contains)[0]
+        docs = material(self) if stage == "step-material" else self.docs("step")
+        absent = []
+        for obj in docs:
+            kind, ns, name = identity(obj)
+            actual = self.one(kind, name, ns)
+            if not actual:
+                print("  Missing", kind, name)
+                absent.append(obj)
+                continue
+            check(contains(actual, obj) and not actual["metadata"].get("deletionTimestamp"),
+                  f"conflicting {kind}/{name} — review existing resource manually")
+            if stage == "step-material":
+                check(actual["data"] == obj["data"] and not actual.get("binaryData"),
+                      f"unexpected keys in {name} — review custody")
+            elif kind == "Deployment":
+                pod = actual["spec"]["template"]["spec"]
+                check(not pod.get("initContainers") and not pod["securityContext"].get("fsGroup"),
+                      "unexpected Step initialization or ownership changes")
+        if stage == "step-material" and absent:
+            check(not self.one("deployment","step-ca","step-ca"),
+                  "review existing Step deployment before restoring missing signer material")
+        return absent
+
+    def create_missing(self, stage):
+        for obj in self.missing(stage):
+            # Atomic create only. Suppress API validation errors that may echo Secret data.
+            result = subprocess.run([*self.k,"create","-f","-"], input=json.dumps(obj),
+                                    text=True, capture_output=True)
+            check(result.returncode == 0, "create failed for " + obj["metadata"]["name"] +
+                  " — check RBAC, admission and concurrent changes, then rerun")
+        if stage == "storage-step-ca":
+            for target in ("pv/forge-"+self.env+"-step-ca","pvc/step-ca-data"):
+                subprocess.run([*self.k,"-n","step-ca","wait","--for=jsonpath={.status.phase}=Bound",
+                                target,"--timeout=90s"],check=True)
+        elif stage == "step":
+            subprocess.run([*self.k,"-n","step-ca","rollout","status","deployment/step-ca",
+                            "--timeout=180s"],check=True)
 
     def backends(self):
         check(self.one("ingressclass","traefik").get("spec",{}).get("controller")==
@@ -128,9 +157,12 @@ class Live:
     def complete(self,stage):
         if stage=="manager":
             return self.matches("namespaces") and self.matches("manager")
+        if stage=="storage-step-ca":
+            return bindings(self, contains)[1]
+        if stage=="step-material":
+            return not self.missing(stage)
         if stage=="step":
-            self.step_inputs()
-            return self.matches("step")
+            return not self.missing(stage) and self.matches("step")
         if stage=="trust":
             expected=self.issuer()["spec"]["acme"]["caBundle"]
             for ns in (self.directory/"trust-namespaces").read_text().splitlines():
@@ -140,8 +172,9 @@ class Live:
             return True
         if stage=="issuer":
             self.require("challenge_policy")
-            check(self.secret("cert-manager",f"cert-manager-{self.env}-tsig"),
-                  "missing private DNS-01 solver Secret")
+            name = f"cert-manager-{self.env}-tsig"
+            check(self.get("secret",name,"-n","cert-manager",output="jsonpath={.data.tsig-secret}"),
+                  f"deliver cert-manager/{name} key tsig-secret for private DNS-01")
             issuer=self.one("clusterissuer","forge-local-v2")
             return contains(issuer,self.issuer()) and ready(issuer) and self.matches("certificates")
         if stage=="routes":
@@ -162,10 +195,64 @@ class Live:
               and self.matches("records"),"review unexpected or changed DNS records")
         return self.matches("dns-enabled")
 
+    def write(self, obj):
+        subprocess.run([*self.k,"apply","--server-side","--field-manager=forge-local-v2","-f","-"],
+                       input=json.dumps(obj), text=True, check=True)
+
+    def converge(self, obj, current, *, written=False):
+        kind, ns, name = identity(obj)
+        if not written and not contains(current, obj):
+            self.write(obj)
+        elif not written and ready(current):
+            return
+        target = [kind+"/"+name] + (["-n", ns] if ns else [])
+        if kind == "Deployment":
+            subprocess.run([*self.k,"rollout","status",*target,"--timeout=180s"],check=True)
+        elif kind in ("ClusterIssuer","Certificate","CustomResourceDefinition"):
+            condition = "Established" if kind == "CustomResourceDefinition" else "Ready"
+            subprocess.run([*self.k,"wait","--for=condition="+condition,*target,"--timeout=240s"],check=True)
+
+    def converge_file(self, name):
+        live = self.inventory(name)
+        for obj in self.docs(name):
+            self.converge(obj, live.get(identity(obj), {}))
+
     def apply(self,stage):
+        self.access()
+        if stage == "manager":
+            # Install the entire chart before waiting for interdependent deployments.
+            pending = []
+            for name in ("namespaces", "manager"):
+                live = self.inventory(name)
+                for obj in self.docs(name):
+                    current = live.get(identity(obj), {})
+                    changed = not contains(current, obj)
+                    if changed:
+                        self.write(obj)
+                    if name == "manager":
+                        pending.append((obj,current,changed))
+            for obj,current,changed in pending:
+                self.converge(obj,current,written=changed)
+            return
+        if stage in ("storage-step-ca","step-material","step"):
+            if stage != "storage-step-ca":
+                check(self.complete("storage-step-ca"), "Step binding no longer ready")
+            if stage == "step":
+                check(self.complete("step-material"), "Step material no longer ready")
+            return self.create_missing(stage)
+        if stage == "trust":
+            bundle = self.issuer()["spec"]["acme"]["caBundle"]
+            for ns in (self.directory/"trust-namespaces").read_text().splitlines():
+                name = "forge-local-v2-trust"
+                if self.get("secret",name,"-n",ns,output=r"jsonpath={.data.ca\.crt}") != bundle:
+                    self.write(dict(apiVersion="v1",kind="Secret",metadata=dict(name=name,namespace=ns),
+                                    data={"ca.crt":bundle}))
+            return
+        if stage == "issuer":
+            self.converge(self.issuer(),self.one("clusterissuer","forge-local-v2"))
+            self.converge_file("certificates")
+            return
         cmd=["bash",str(HERE/"deploy.sh"),self.env,str(self.directory),stage]
-        if stage in ("trust","issuer"):
-            cmd.extend([self.v["root"],self.v["sha256"]])
         # The operator already confirmed the named deployment once, after profile selection.
         subprocess.run(cmd,check=True,env={**os.environ,"FORGE_RUN_TARGET":self.env+"/"+stage})
 

@@ -34,15 +34,9 @@ manager)
         k -n cert-manager rollout status deployment/"$deployment" --timeout=180s
     done
     ;;
-step)
-    k -n step-ca get secret step-ca-signer -o name
-    k -n step-ca get configmap step-ca-chain -o name
-    [[ $(k -n step-ca get pvc step-ca-data -o jsonpath='{.status.phase}') = Bound ]]
-    sc=$(k -n step-ca get pvc step-ca-data -o jsonpath='{.spec.storageClassName}')
-    [[ -n "$sc" && "$sc" != local-path ]]
-    [[ $(k get storageclass "$sc" -o jsonpath='{.provisioner}') = kubernetes.io/no-provisioner ]]
-    apply step
-    k -n step-ca rollout status deployment/step-ca --timeout=180s
+step|storage-step-ca|step-material)
+    echo "Use make create universe STAGE=$stage from the repository root for ledger and custody checks" >&2
+    exit 2
     ;;
 trust)
     root=${4:?approved public root PEM}

@@ -4,7 +4,9 @@ set -euo pipefail
 export ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT_DIR/scripts/lib/paths.sh"
 
+unset CLOUD
 source "$ROOT_DIR/.env"
+source "$ROOT_DIR/scripts/lib/cloud-only.sh"
 source "$ROOT_DIR/.env.pulumi.generated"
 
 ########################################

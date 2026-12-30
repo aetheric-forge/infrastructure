@@ -44,7 +44,7 @@ class Sequence(TestCase):
         with self.assertRaises(ValueError):
             reconcile(self.live,only="issuer")
         self.live.apply.assert_not_called()
-        self.applied.update(["manager","step","trust"])
+        self.applied.update(ORDER[:ORDER.index("issuer")])
         reconcile(self.live,only="issuer")
         self.live.apply.assert_called_once_with("issuer")
 

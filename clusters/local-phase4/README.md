@@ -69,7 +69,7 @@ bash custody.sh "$env" "$ROOT_A" "$ROOT_B" "$SIGNER_A" "$SIGNER_B" "$ROOT_RECIPI
 
 2. Step CA owns the encrypted intermediate. Only Step CA signs application and edge leaves through its DNS-01 ACME provisioner. Do not import a CA private key into cert-manager. Retire any earlier instructions about a manual host CSR. Never place the root key in Kubernetes.
 
-Use the approved storage process to supply a dedicated, backed-up step-ca/step-ca-data PVC for the ACME database at /home/step/db. Confirm it is bound to the approved storage, writable by the existing Step runtime UID 1000 and empty or explicitly recovered for this version. No implicit local-path or retained volume fallback. Supply the following through the custody system.
+Follow [Hermes QA preparation](hermes-step.md) and the Phase 2 storage process to enroll a dedicated, backed-up step-ca/step-ca-data PVC for the ACME database at /home/step/db. Confirm it is bound to the approved storage, writable by the existing Step runtime UID 1000 and empty or explicitly recovered for this version. No implicit local-path or retained volume fallback. The universe workflow creates the first two objects from reviewed custody exports. Deliver the third separately.
 
 * step-ca/step-ca-chain ConfigMap with root_ca.crt and intermediate_ca.crt in PEM format.
 * step-ca/step-ca-signer Secret with intermediate_ca_key (encrypted) and password. Protect namespace access, restrict pod creation and exec, and back up the ACME database independently of the signing hierarchy.
@@ -78,7 +78,11 @@ Use the approved storage process to supply a dedicated, backed-up step-ca/step-c
 Run make configure again to migrate a pre-ACME profile. The old three-environment settings path uses default challenge key names. Review issuer.template.json before any issuance. It is incomplete until deploy.sh pins the verified CA bundle. Make sure the dedicated private validation view covers every identifier in the template. This includes split-view Web and SSO names and RabbitMQ service and wildcard names. The original int.aethericforge.ca grant alone cannot validate these. Confirm Step CA and cert-manager can resolve the challenge TXT values through private DNS. Kubernetes service zones may need a dedicated challenge view. Do not authorize public writes or redirect the entire cluster DNS zone. Stage the signer only once the custody and storage conditions hold.
 
 ```bash
-bash deploy.sh "$env" "$out" step
+# From repository root, after the preparation below
+make create universe STAGE=storage-step-ca
+make create universe STAGE=step-material
+make create universe STAGE=step
+cd clusters/local-phase4
 bash export-root.sh "$env" "$REVIEW/root_ca.crt"
 ```
 
@@ -174,11 +178,11 @@ From the repository root, optionally merge the three directory settings from .en
 
 Choose a saved profile by name on the correct host. The plan uses a temporary render and live reads. SKIP means the rendered fields match and applicable readiness checks passed. APPLY identifies the next reconciliation. BLOCK lists missing prerequisites. WAIT means the stage depends on that earlier result. The plan does not invoke deployment helpers or write cluster resources.
 
-Create requests one explicit confirmation such as dev/deploy after profile selection. It checks host, context and namespace UID, then works through manager, step, trust, issuer, routes, dns-preview and dns-enable in order. Each change is checked again before proceeding. A first error or unmet prerequisite stops the run. Resolve it and rerun the same command. No progress file is required. An active private writer is never intentionally scaled down by preview. Publication still requires an enabled profile and reviewed credentials. A disabled profile stops at the publication gate.
+Create requests one explicit confirmation such as dev/deploy after profile selection. It checks host, context and namespace UID, then works through manager, storage-step-ca, step-material, step, trust, issuer, routes, dns-preview and dns-enable in order. Each change is checked again before proceeding. A first error or unmet prerequisite stops the run. Resolve it and rerun the same command. No progress file is required. An active private writer is never intentionally scaled down by preview. Publication still requires an enabled profile and reviewed credentials. A disabled profile stops at the publication gate.
 
     make create universe STAGE=render
     make create universe STAGE=issuer
 
-Use STAGE=render for an offline persistent preview. Other individual stages check their prerequisites and stop if an earlier stage is incomplete. Direct deploy.sh commands above remain available for targeted maintenance. New profiles do not select public publication or production traffic changes.
+Use STAGE=render for an offline persistent preview. Other individual stages check their prerequisites and stop if an earlier stage is incomplete. Use universe for all three Step stages. Direct deploy.sh Step execution is disabled. New profiles do not select public publication or production traffic changes.
 
 This workflow orchestrates the local Phase 4 resources in this checkout. It requires existing clusters and approved storage, signing material and application releases. It checks Service ports and ready EndpointSlices before enabling Traefik routes. Physical custody, host forwarding, credential delivery, workstation trust and manual Pi-hole records remain outside the cluster deployment. Never run the legacy create.sh path for these local environments.
