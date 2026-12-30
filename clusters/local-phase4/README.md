@@ -159,7 +159,16 @@ Optional WAN monitoring requires an authorized local IPv4/IPv6 source updated at
 
 ## Collect local deployment inputs
 
-Run `make configure` and select local. The default path creates a mode 0600 per-environment profile under ~/.config/forge-local-v2 in a private directory. Set FORGE_CONFIG_DIR to choose another private directory outside the checkout. Select legacy explicitly for the original cloud and Compose configuration. The local path performs no egress lookup, never reads or writes .env and never asks for root private keys, passwords, TSIG material or Cloudflare credentials.
+Run `make configure` and select local. The default path creates a mode 0600 per-environment profile under ~/.config/forge-local-v2 in a private directory. Set FORGE_CONFIG_DIR to choose another private directory outside the checkout. Select legacy explicitly for the original cloud and Compose configuration. The local path performs no egress lookup, never reads or writes .env and never requests root private keys or Cloudflare credentials.
+
+After [Phase 1 enrollment](../../docs/environment-profiles.md), local configuration offers an optional step to collect missing credentials. To keep an existing profile unchanged, run these commands in an interactive terminal on the target host.
+
+    make configure ENVIRONMENT=qa CREDENTIALS_ONLY=yes
+    make profile-check ENVIRONMENT=qa CONTEXT=k3d-aetheric-qa
+
+Check the displayed environment, context, LDAP URI and TSIG names. Enter each base64 secret from its corresponding DNS key at the hidden prompt, then the LDAP bind DN and password. Confirm the password. Blank skips a key or the DN. No input is accepted from pipes. The two TSIG files each hold one base64 value. The ldap_bind file contains a JSON object with dn and password fields. Files are plaintext, mode 0600, in owner-only directories at the private Phase 1 secret_files paths. Keep them outside Git. Existing files are preserved. Use the approved credential rotation process to replace them.
+
+No credentials are included in profile JSON or renders. Collection alone does not create Kubernetes Secrets, update DNS, test LDAP authentication or approve credential delivery.
 
 Use pending for outstanding custody, recovery, forwarding, issuer import or DNS approvals. Approval references are administrator attestations, not live verification. Confirm the operator, pinned LAN target, local context and identity. Only the new intermediate is required in the issuer Secret. The cert-manager TSIG name identifies the private ACME DNS-01 solver. To change the fixed environment-to-host mapping, review the code before deployment. The legacy three-environment approved settings shape is retained for compatibility.
 
