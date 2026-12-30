@@ -9,6 +9,7 @@ import subprocess
 
 import yaml
 import private_acme
+from step_storage import storage
 
 ZONE = "int.aethericforge.ca"
 CA = "forge-local-v2"
@@ -199,7 +200,7 @@ def build(env, cache, out, settings=None, profile=None):
                        "*.rabbitmq-nodes.rabbitmq.svc.cluster.local"]))
     names = [n for c in certs for n in c["spec"]["dnsNames"]]
     private_acme.profiles(out,env,edge_names)
-    dump(out/"step.yaml", private_acme.step(names))
+    dump(out/"step.yaml", private_acme.step(names, storage.GROUP[env]))
     challenge_key = profile["challenge_key"] if profile else f"cert-manager-{env}-key"
     endpoint = f"{config['address']}:{config['port']}"
     acme = private_acme.issuer(env,challenge_key,endpoint,names)

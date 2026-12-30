@@ -22,8 +22,10 @@ apply() {
     k apply --server-side --field-manager=forge-local-v2 -f "$dir/$1.yaml"
 }
 verify
-read -r -p "Enter $envname/$stage to continue: " answer
-[[ "$answer" = "$envname/$stage" ]]
+if [[ "${FORGE_RUN_TARGET:-}" != "$envname/$stage" ]]; then
+    read -r -p "Enter $envname/$stage to continue: " answer
+    [[ "$answer" = "$envname/$stage" ]]
+fi
 case "$stage" in
 manager)
     apply namespaces
@@ -32,15 +34,9 @@ manager)
         k -n cert-manager rollout status deployment/"$deployment" --timeout=180s
     done
     ;;
-step)
-    k -n step-ca get secret step-ca-signer -o name
-    k -n step-ca get configmap step-ca-chain -o name
-    [[ $(k -n step-ca get pvc step-ca-data -o jsonpath='{.status.phase}') = Bound ]]
-    sc=$(k -n step-ca get pvc step-ca-data -o jsonpath='{.spec.storageClassName}')
-    [[ -n "$sc" && "$sc" != local-path ]]
-    [[ $(k get storageclass "$sc" -o jsonpath='{.provisioner}') = kubernetes.io/no-provisioner ]]
-    apply step
-    k -n step-ca rollout status deployment/step-ca --timeout=180s
+step|storage-step-ca|step-material)
+    echo "Use make create universe STAGE=$stage from the repository root for ledger and custody checks" >&2
+    exit 2
     ;;
 trust)
     root=${4:?approved public root PEM}
@@ -69,6 +65,8 @@ routes)
     apply routes
     ;;
 dns-preview)
+    replicas=$(k -n external-dns get deployment dns-private-external-dns --ignore-not-found -o jsonpath='{.spec.replicas}')
+    [[ -z "$replicas" || "$replicas" = 0 ]] || { echo "Active DNS writer left running" >&2; exit 1; }
     apply dns-preview
     k wait --for=condition=Established crd/dnsendpoints.externaldns.k8s.io --timeout=60s
     apply records
