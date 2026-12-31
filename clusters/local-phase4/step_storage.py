@@ -71,8 +71,15 @@ def verify_hermes(live, rec):
     check(len(matches) == 1, "missing or stacked Step node mount")
     row = matches[0]
     source = row[row.index("-") + 1:]
-    check(source[:2] == ["nfs4", rec["server"] + ":" + rec["export"]] and
-          row[3] == "/step-ca" and {"rw", "nosuid", "nodev", "noexec"} <= set(row[5].split(",")), "wrong Step node mount source")
+    # Linux can report the bound child in the NFS source or the filesystem root.
+    # Match both fields together so the parent export alone never qualifies.
+    expected = {
+        ("/step-ca", rec["server"] + ":" + rec["export"]),
+        ("/", rec["server"] + ":" + rec["path"]),
+    }
+    check(len(source) >= 2 and source[0] == "nfs4" and (row[3], source[1]) in expected
+          and {"rw", "nosuid", "nodev", "noexec"} <= set(row[5].split(",")),
+          "wrong Step node mount source")
     identity = subprocess.check_output([*cmd, "stat", "-c", "%i:%u:%g:%a", path], text=True, timeout=15)
     check(identity.strip() == f'{rec["directoryInode"]}:{rec["uid"]}:{rec["gid"]}:700',
           "Step directory identity changed inside node")

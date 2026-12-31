@@ -62,8 +62,13 @@ NFS mount. The existing /storage mount alone is insufficient.
   recreate the cluster, edit Docker state or change the approved cluster UID.
   Stop if identity or state cannot be preserved.
 - Resume only after verifying the original cluster identity, unique Ready
-  hostname label, NFS source, /step-ca filesystem root and inode inside the
-  server. The operator uses the default Colima VM and Docker context colima.
+  hostname label, NFS source and inode inside the server.
+  Accept only the environment export with filesystem root /step-ca or the exact
+  step-ca child source with root /. Hermes reported the latter during the probe.
+  The test directory inode was reused after cleanup. Always verify the independent
+  administrator marker and ledger UUID. Before rollout, verify kubelet detach with
+  the persistent bind still present. The disposable probe retried detach while
+  /storage referenced the same filesystem. The operator uses the default Colima VM and Docker context colima.
   Planning runs the fixed guest verify command and compares the entire ledger.
   A missing or invalid bind blocks deployment. No fallback to hostPath or disk.
 - After first writes, seal the marker and both ledger copies as retained before
