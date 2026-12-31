@@ -81,11 +81,22 @@ class HermesStep(unittest.TestCase):
         live.get.return_value = json.dumps(dict(items=[item]))
         mount = dict(Source=path, Destination=path, Type="bind", RW=True)
         row = f"4 3 0:45 /step-ca {path} rw,nosuid,nodev,noexec - nfs4 {storage.SERVER}:/srv/kubernetes/qa rw"
+        child = (f"212 791 0:45 / {path} rw,nosuid,nodev,noexec,relatime shared:348 "
+                 f"- nfs4 {storage.SERVER}:/srv/kubernetes/qa/step-ca rw,vers=4.2,hard,proto=tcp")
         results = [json.dumps(self.rec), json.dumps([mount]), row, "412:11002:11002:700"]
         with patch("step_storage.subprocess.check_output") as run:
             run.side_effect = results
             verify_hermes(live, self.rec)
-            for index, bad in [(0, "{}"), (1, "[]"), (2, row.replace("nfs4", "ext4")),
+            run.side_effect = results[:2] + [child, results[3]]
+            verify_hermes(live, self.rec)
+            for index, bad in [(2, child.replace("/qa/step-ca ", "/qa ")),
+                               (2, child.replace("/qa/", "/prod/")),
+                               (2, child.replace("/step-ca ", "/step-ca-old ")),
+                               (2, child.replace(" / ", " /step-ca ")),
+                               (2, child.replace(storage.SERVER, "other.invalid")),
+                               (2, child.replace("noexec", "exec")),
+                               (2, child + "\n" + row),
+                               (0, "{}"), (1, "[]"), (2, row.replace("nfs4", "ext4")),
                                (2, row.replace("/qa ", "/prod ")), (3, "999:11002:11002:700")]:
                 run.side_effect = results[:index] + [bad]
                 with self.assertRaises(ValueError):
