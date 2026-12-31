@@ -56,6 +56,14 @@ class Step(unittest.TestCase):
         self.objects["pvc"]["metadata"]["uid"] = "claim"
         self.assertTrue(self.live.complete("storage-step-ca"))
 
+    def test_empty_inventory_preserves_list_response(self):
+        with patch("reconcile.subprocess.check_output", return_value='{"items":[]}') as call:
+            for args in (("pv",), ("pvc", "-A"), ("pods", "-A"), ("nodes",)):
+                self.assertEqual(json.loads(Live.get(self.live, *args))["items"], [])
+                self.assertNotIn("--ignore-not-found", call.call_args.args[0])
+            Live.get(self.live, "pv", "forge-qa-step-ca")
+            self.assertIn("--ignore-not-found", call.call_args.args[0])
+
     def test_fresh_partial_and_retained(self):
         self.objects["sc"] = storage.manifests(self.rec)[0]
         self.bind()

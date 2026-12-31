@@ -1,0 +1,14 @@
+[Unit]
+Description=Restore the enrolled Step CA database bind for the pinned Hermes QA server
+After=docker.service forge-nfs.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /usr/local/lib/forge-step/qa_node.py restore
+Restart=always
+RestartSec=10s
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
