@@ -75,7 +75,7 @@ bash custody.sh "$env" "$ROOT_A" "$ROOT_B" "$SIGNER_A" "$SIGNER_B" "$ROOT_RECIPI
 
 2. Step CA owns the encrypted intermediate. Only Step CA signs application and edge leaves through its DNS-01 ACME provisioner. Do not import a CA private key into cert-manager. Retire any earlier instructions about a manual host CSR. Never place the root key in Kubernetes.
 
-Follow [Hermes QA preparation](hermes-step.md) and the Phase 2 storage process to enroll a dedicated, backed-up step-ca/step-ca-data PVC for the ACME database at /home/step/db. Confirm it is bound to the approved storage, writable by the existing Step runtime UID 1000 and empty or explicitly recovered for this version. No implicit local-path or retained volume fallback. The universe workflow creates the first two objects from reviewed custody exports. Deliver the third separately.
+Follow [Hermes QA preparation](hermes-step.md) and the Phase 2 storage process to enroll a dedicated, backed-up step-ca/step-ca-data PVC for the ACME database at /home/step/db. Confirm it is bound to the approved storage, writable by the environment LDAP UID on Hermes or UID 1000 on DEV and empty or explicitly recovered for this version. No implicit local-path or retained volume fallback. The universe workflow creates the first two objects from reviewed custody exports. Deliver the third separately.
 
 * step-ca/step-ca-chain ConfigMap with root_ca.crt and intermediate_ca.crt in PEM format.
 * step-ca/step-ca-signer Secret with intermediate_ca_key (encrypted) and password. Protect namespace access, restrict pod creation and exec, and back up the ACME database independently of the signing hierarchy.

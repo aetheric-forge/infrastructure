@@ -56,7 +56,9 @@ profile-save profile-amend:
 profile-show profile-render profile-check:
 	@./scripts/configure.sh --environment "$$ENVIRONMENT" --context "$$CONTEXT" $(@:profile-%=%)
 
-.PHONY: storage-template storage-new storage-retained
+.PHONY: storage-template storage-new storage-retained hermes-step-template
+hermes-step-template:
+	@./scripts/configure.sh --environment "$$ENVIRONMENT" --context "$$CONTEXT" storage template step-ca --hermes-step
 storage-template:
 	@./scripts/configure.sh --environment "$$ENVIRONMENT" --context "$$CONTEXT" storage template "$$WORKLOAD"
 storage-new storage-retained:

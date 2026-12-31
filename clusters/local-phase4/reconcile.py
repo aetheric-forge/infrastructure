@@ -6,7 +6,7 @@ import subprocess
 import yaml
 
 from private_acme import attach
-from step_storage import bindings
+from step_storage import bindings, storage
 from step_material import material
 from render import check
 
@@ -95,6 +95,16 @@ class Live:
         if stage == "storage-step-ca":
             return bindings(self, contains)[0]
         docs = material(self) if stage == "step-material" else self.docs("step")
+        if stage == "step" and self.env in ("qa", "prod"):
+            pods = [obj["spec"]["template"]["spec"] for obj in docs if obj["kind"] == "Deployment"]
+            check(len(pods) == 1, "expected one Step deployment")
+            security = pods[0].get("securityContext", {})
+            gid = storage.GROUP[self.env]
+            check(security.get("runAsUser") == security.get("runAsGroup") == gid and
+                  security.get("supplementalGroups") == [11000] and "fsGroup" not in security and
+                  not pods[0].get("initContainers") and len(pods[0]["containers"]) == 1 and
+                  not {"runAsUser", "runAsGroup"}.intersection(pods[0]["containers"][0].get("securityContext", {})),
+                  "regenerate Step deployment with the approved Hermes LDAP identity")
         absent = []
         for obj in docs:
             kind, ns, name = identity(obj)

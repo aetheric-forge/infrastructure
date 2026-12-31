@@ -9,7 +9,8 @@ import sys
 DIRECTORY = "https://step-ca.step-ca.svc.cluster.local/acme/acme/directory"
 
 
-def step(names, gid=None):
+def step(names, gid=None, *, ldap=False):
+    runtime = gid if ldap else 1000
     config = dict(root="/home/step/certs/root_ca.crt",
                   crt="/home/step/certs/intermediate_ca.crt",
                   key="/run/issuer/intermediate_ca_key",
@@ -31,14 +32,14 @@ def step(names, gid=None):
             [("config","/home/step/config"),("certs","/home/step/certs"),
              ("issuer","/run/issuer"),("db","/home/step/db")]]
     pod=dict(automountServiceAccountToken=False,securityContext=dict(runAsNonRoot=True,
-             runAsUser=1000,runAsGroup=1000,seccompProfile={"type":"RuntimeDefault"}),
+             runAsUser=runtime,runAsGroup=runtime,seccompProfile={"type":"RuntimeDefault"}),
              volumes=volumes,containers=[dict(name="step-ca",image="smallstep/step-ca:0.29.0",
              command=["step-ca"],args=["/home/step/config/ca.json","--password-file","/run/issuer/password"],
              securityContext=dict(allowPrivilegeEscalation=False,capabilities={"drop":["ALL"]}),
              ports=[dict(name="https",containerPort=9000)],volumeMounts=mounts,
              readinessProbe=dict(httpGet=dict(path="/health",port=9000,scheme="HTTPS")))])
     if gid is not None:
-        pod["securityContext"]["supplementalGroups"] = [gid]
+        pod["securityContext"]["supplementalGroups"] = [11000 if ldap else gid]
     # The signer is projected into this single-container pod. Never chown a retained PVC.
     return [dict(apiVersion="v1",kind="ConfigMap",metadata=dict(meta,name="step-ca-acme"),
                  data={"ca.json":json.dumps(config,indent=2)}),
