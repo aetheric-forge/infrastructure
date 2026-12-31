@@ -2,6 +2,7 @@
 import sys
 import json
 import os
+import pwd
 from pathlib import Path
 import subprocess
 import tempfile
@@ -36,7 +37,8 @@ def main():
     private(profile)
     v=json.loads(profile.read_text())
     validate(v,env)
-    print(f"{env.upper()} / {v['host']} / {v['operator']} / {v['context']} / {v['uid']}")
+    print(f"{env.upper()} / {v['host']} / {v['context']} / {v['uid']}")
+    print("Local login", pwd.getpwuid(os.getuid()).pw_name, "| Profile operator", v["operator"])
     print("Private publication profile", "enabled" if v["enable"] else "disabled",
           "| Public DNS disabled",flush=True)
     mode=sys.argv[1] if len(sys.argv)>1 else "create"
