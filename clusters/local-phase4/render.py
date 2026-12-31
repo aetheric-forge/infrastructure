@@ -170,6 +170,8 @@ def build(env, cache, out, settings=None, profile=None):
         name = "local-" + app
         domain = fqdn(env, app)
         names = [domain]
+        if env == "qa" and app == "www":
+            names.append("qa.aethericforge.ca")
         if env == "prod" and app == "www":
             names.append("aethericforge.ca")
         certs.append(cert(ns, secret, names))
