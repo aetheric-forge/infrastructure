@@ -26,10 +26,10 @@ class Step(unittest.TestCase):
                               recovery="tested",issuer_delivery="approved"), self.path)
         self.live.access = Mock()
         values = dict(ENVIRONMENT="qa", **storage.contract("qa", storage.SERVER))
-        self.rec = storage.record(values, "step-ca")
+        self.rec = storage.hermes_step(values)
         self.rec.update(state="new", directoryInode=42, volumeId=str(uuid4()))
         self.rec["approvals"] = dict.fromkeys(self.rec["approvals"], True)
-        storage.validate(values, "step-ca", self.rec, "new")
+        storage.validate(values, "step-ca", self.rec, "new", hermes=True)
         self.objects = {}
         self.live.one = lambda kind,name,ns=None: self.objects.get(kind,{})
         self.live.get = Mock(return_value='{"items":[]}')
@@ -65,7 +65,7 @@ class Step(unittest.TestCase):
             self.live.complete("storage-step-ca")
         del self.objects["pv"]
         self.bind()
-        self.objects["pv"]["spec"]["nfs"]["path"] = "/srv/kubernetes/prod/step-ca"
+        self.objects["pv"]["spec"]["local"]["path"] = "/run/forge-step-prod"
         with self.assertRaisesRegex(ValueError,"conflicting"):
             self.live.apply("storage-step-ca")
 
@@ -138,7 +138,7 @@ class Step(unittest.TestCase):
         self.bind()
         self.prepare()
         self.objects.update({obj["kind"]:obj for obj in material(self.live)})
-        docs = step(["qa.example.org"],11002)
+        docs = step(["qa.example.org"],11002,ldap=True)
         self.live.docs = Mock(return_value=docs)
         self.objects["ConfigMap"] = docs[0]
         chain = material(self.live)[0]
@@ -149,9 +149,28 @@ class Step(unittest.TestCase):
             deploy = self.objects["Deployment"]
             deploy["metadata"]["generation"] = 1
             deploy["status"] = dict(observedGeneration=1,replicas=1,updatedReplicas=1,availableReplicas=1)
-            self.assertEqual(deploy["spec"]["template"]["spec"]["securityContext"]["supplementalGroups"],[11002])
+            security = deploy["spec"]["template"]["spec"]["securityContext"]
+            self.assertEqual((security["runAsUser"], security["runAsGroup"], security["supplementalGroups"]),
+                             (11002, 11002, [11000]))
             self.assertTrue(self.live.complete("step"))
             self.assertEqual(run.call_count,3)
+
+    def test_stale_render(self):
+        self.live.docs = Mock(return_value=step(["qa.example.org"], 11002))
+        with self.assertRaisesRegex(ValueError, "LDAP identity"):
+            self.live.missing("step")
+
+    def test_bind_alias_and_affinity(self):
+        self.bind()
+        pv = self.objects["pv"]["spec"]
+        affinity = pv.pop("nodeAffinity")
+        with self.assertRaisesRegex(ValueError, "conflicting"):
+            self.live.complete("storage-step-ca")
+        pv["nodeAffinity"] = affinity
+        other = dict(metadata=dict(name="other"),spec=dict(local=dict(path="/storage/step-ca")))
+        self.live.get.side_effect = lambda k,*a: json.dumps(dict(items=[other] if k=="pv" else []))
+        with self.assertRaisesRegex(ValueError, "overlapping"):
+            self.live.complete("storage-step-ca")
 
     def test_partial_manager(self):
         ns = dict(apiVersion="v1",kind="Namespace",metadata=dict(name="step-ca"))

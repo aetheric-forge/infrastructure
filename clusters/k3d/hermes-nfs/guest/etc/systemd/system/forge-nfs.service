@@ -1,0 +1,11 @@
+[Unit]
+Description=Verify Erwin bridge and mount retained environment directories
+After=network.target systemd-networkd.service
+Wants=systemd-networkd.service
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/forge-nfs prepare
+TimeoutStartSec=80s

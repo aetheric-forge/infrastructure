@@ -1,0 +1,1 @@
+brian ALL=(root:wheel) PASSWD: NOSETENV: /opt/socket_vmnet/bin/socket_vmnet --vmnet-mode bridged --socket-group brian --vmnet-interface en7 /opt/socket_vmnet/run/hermes-qa.sock

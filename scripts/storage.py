@@ -62,8 +62,19 @@ def record(values, workload):
                                exclusiveOwner=False))
 
 
-def validate(values, workload, saved, state):
-    expected = record(values, workload)
+def hermes_step(values):
+    env = values["ENVIRONMENT"]
+    check(env in ("qa", "prod"), "Hermes Step storage requires QA or PROD")
+    rec = record(values, "step-ca")
+    check(rec["gid"] == GROUP[env], "environment LDAP GID mismatch")
+    rec.update(version=2, uid=GROUP[env], primaryGid=GROUP[env],
+               node=f"k3d-aetheric-{env}-server-0", localPath=f"/run/forge-step-{env}")
+    return rec
+
+
+def validate(values, workload, saved, state, *, hermes=False):
+    check(not hermes or workload == "step-ca", "invalid Hermes workload")
+    expected = hermes_step(values) if hermes else record(values, workload)
     check(state in ("new", "retained") and saved.get("state") == state, "storage lifecycle mismatch")
     check(set(saved) == set(expected), "unexpected recovery record schema")
     for key, value in expected.items():
@@ -136,6 +147,12 @@ def manifests(rec):
     claim = dict(namespace=rec["namespace"], name=rec["claim"])
     shared = dict(storageClassName=sc, accessModes=[rec["access"]], volumeMode="Filesystem")
     size = {"storage": rec["size"]}
+    if rec["version"] == 2:
+        affinity = dict(required=dict(nodeSelectorTerms=[dict(matchExpressions=[
+            dict(key="kubernetes.io/hostname", operator="In", values=[rec["node"]])])]))
+        source = dict(local=dict(path=rec["localPath"]), nodeAffinity=affinity)
+    else:
+        source = dict(mountOptions=OPTIONS, nfs=dict(server=SERVER, path=rec["path"], readOnly=False))
     return [
         dict(apiVersion="storage.k8s.io/v1", kind="StorageClass", metadata=dict(name=sc, labels=labels),
              provisioner="kubernetes.io/no-provisioner", reclaimPolicy="Retain", volumeBindingMode="Immediate"),
@@ -143,7 +160,7 @@ def manifests(rec):
              metadata=dict(name=rec["pv"], labels=labels,
                            annotations={"aethericforge.ca/volume-id": rec["volumeId"]}),
              spec=dict(**shared, capacity=size, claimRef=claim, persistentVolumeReclaimPolicy="Retain",
-                       mountOptions=OPTIONS, nfs=dict(server=SERVER, path=rec["path"], readOnly=False))),
+                       **source)),
         dict(apiVersion="v1", kind="PersistentVolumeClaim", metadata=dict(**claim, labels=labels),
              spec=dict(**shared, volumeName=rec["pv"], resources=dict(requests=size))),
     ]

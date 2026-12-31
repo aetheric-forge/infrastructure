@@ -231,7 +231,11 @@ def storage_output(args, root, values, target):
     workload = args.workload
     if args.state == "template":
         require(args.mount is None, "template is offline")
-        print(json.dumps(storage.record(values, workload), indent=2))
+        template = storage.record(values, workload)
+        if getattr(args, "hermes_step", False):
+            require(workload == "step-ca", "Hermes local storage is for Step CA only")
+            template = storage.hermes_step(values)
+        print(json.dumps(template, indent=2))
         return
     require(args.mount is not None, "provide the previously mounted environment export")
     path = root / values["RECOVERY_DIRECTORY"] / (workload + ".json")
@@ -278,6 +282,7 @@ def main():
     bind.add_argument("state", choices=("template", "new", "retained"))
     bind.add_argument("workload", choices=storage.VOLUMES)
     bind.add_argument("--mount", type=Path)
+    bind.add_argument("--hermes-step", action="store_true")
     try:
         run(parser.parse_args())
     except (OSError, ValueError, TypeError, AttributeError, KeyError, subprocess.SubprocessError) as exc:

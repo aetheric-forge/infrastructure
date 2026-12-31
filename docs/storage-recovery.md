@@ -49,7 +49,7 @@ Each row uses a direct child of the environment root. PV names are forge-ENV-WOR
 
 | ID | Namespace / claim | GiB | Evidence, initialization and readiness gate |
 |---|---|---:|---|
-| step-ca | step-ca / step-ca-data | 2 | Enroll the retained database claim only. The Phase 4 Step CA pod mounts it at /home/step/db. Validate UID 1000 access separately. Never apply the legacy initialization patch. |
+| step-ca | step-ca / step-ca-data | 2 | Enroll the retained database claim only. The Phase 4 Step CA pod mounts it at /home/step/db. Verify the environment LDAP UID on Hermes using the [Phase 4 procedure](../clusters/local-phase4/hermes-step.md). Never apply the legacy initialization patch. |
 | postgres | forge-db / forge-db-1 | 10 | platform/services/forge-db/overlays/dev/cnpg-cluster.yaml. [CNPG documented defaults](https://cloudnative-pg.io/docs/1.27/cloudnative-pg.v1/) are 26:26. Confirm operator version, actual primary serial, instance/PVC labels, bootstrap and PGDATA permissions before adoption. A postgres:17 Job is not evidence of the database image UID. Avoid initdb on recovery. |
 | seaweedfs | seaweedfs / seaweedfs-all-in-one-data | 50 | platform/services/seaweedfs/base/kustomization.yaml. Use generated Helm values merged into existing allInOne settings. Confirm non-root image access to TLS, IAM, data and metadata. |
 | mongo | forge-mongo / data-volume-forge-mongo-0 | 10 | forge-mongo/overlays/dev/mongodb.yaml, MongoDBCommunity 8.0.13. Verify mongod and agent IDs, logs, replica identity, ownership and operator bootstrap before claim reuse. |

@@ -1,0 +1,113 @@
+#!/usr/bin/python3
+"""Hermes Colima guest only. Reject inherited VirtioFS and mismatched NFS roots."""
+import json
+import os
+import stat
+import subprocess as sp
+import sys
+import time
+from pathlib import Path
+
+dev = "nfsbridge0"
+peer = "192.168.1.1"
+client = "192.168.1.90"
+root = Path("/Volumes/kubernetes")
+server = "erwin.int.aethericforge.ca"
+groups = {"qa": 11002, "prod": 11003}
+mac = "52:55:55:f6:c9:38"
+
+
+def check(value, msg):
+    if not value:
+        raise SystemExit("Storage gate: " + msg)
+
+
+def run(*args, **kw):
+    return sp.run(args, check=True, stdout=sp.PIPE, text=True, timeout=22, **kw).stdout.strip()
+
+
+def firewall():
+    rules = """
+table inet forge_nfs {
+ chain guard_input {
+  type filter hook input priority -50; policy accept;
+  iifname "nfsbridge0" ct state established,related accept
+  iifname "nfsbridge0" drop
+ }
+ chain guard_forward {
+  type filter hook forward priority -50; policy accept;
+  iifname "nfsbridge0" drop
+  oifname "nfsbridge0" drop
+ }
+ chain guard_output {
+  type filter hook output priority -50; policy accept;
+  oifname "nfsbridge0" ip daddr 192.168.1.1 tcp dport 2049 accept
+  oifname "nfsbridge0" drop
+ }
+}
+"""
+    if "table inet forge_nfs" in run("nft", "list", "tables").splitlines():
+        rules = "delete table inet forge_nfs\n" + rules
+    run("nft", "-f", "-", input=rules)
+
+
+def link(prepare):
+    iface = Path("/sys/class/net") / dev
+    if prepare:
+        for _ in range(40):
+            if iface.exists():
+                break
+            time.sleep(0.25)
+    check(iface.exists() and (iface/"address").read_text().strip() == mac, "wrong or missing NFS interface")
+    if prepare:
+        firewall()
+        run("sysctl", "-qw", "net.ipv6.conf." + dev + ".disable_ipv6=1")
+        run("sysctl", "-qw", "net.ipv4.conf." + dev + ".rp_filter=2")
+        run("ip", "link", "set", dev, "up")
+        run("ip", "addr", "replace", client + "/32", "dev", dev)
+        run("ip", "route", "replace", peer + "/32", "dev", dev, "src", client, "table", "190")
+        rules = [line for line in run("ip", "-4", "rule").splitlines() if line.startswith("1090:")]
+        if not rules:
+            run("ip", "rule", "add", "pref", "1090", "to", peer + "/32",
+                "ipproto", "tcp", "dport", "2049", "lookup", "190")
+    check("table inet forge_nfs" in run("nft", "list", "tables").splitlines(), "NFS firewall missing")
+    route = json.loads(run("ip", "-j", "route", "get", peer, "ipproto", "tcp", "dport", "2049"))[0]
+    check(route.get("dev") == dev and route.get("prefsrc") == client, "NFS route is not isolated")
+
+
+def inspect(env, gid, prepare):
+    path = root/env
+    source = server + ":/srv/kubernetes/" + env
+    check(path.resolve() == path, "unexpected symlink at " + str(path))
+    if prepare and not os.path.ismount(path):
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        check(not any(path.iterdir()), "local directory contains files at " + str(path))
+        options = "rw,vers=4.2,hard,proto=tcp,sec=sys,resvport,nosuid,nodev,noexec,addr=" + peer + ",clientaddr=" + client
+        run("mount", "-n", "-i", "-t", "nfs4", "-o", options, source, str(path))
+    check(os.path.ismount(path), "missing mount at " + str(path))
+    rows = json.loads(run("findmnt", "-J", "--mountpoint", str(path), "-o", "TARGET,SOURCE,FSTYPE,OPTIONS"))["filesystems"]
+    check(len(rows) == 1, "ambiguous mount " + env)
+    row = rows[0]
+    options = set(row["options"].split(","))
+    check(row["target"] == str(path) and row["source"] == source and row["fstype"] == "nfs4"
+          and {"rw","vers=4.2","hard","proto=tcp","sec=sys","addr="+peer,"clientaddr="+client,
+               "nosuid","nodev","noexec"} <= options
+          and not {"soft","softerr","noresvport","ro","nolock","softreval","local_lock=all",
+                   "local_lock=posix","local_lock=flock"}.intersection(options), "unexpected " + env + " mount")
+    meta = path.lstat()
+    check(stat.S_ISDIR(meta.st_mode) and (meta.st_uid,meta.st_gid,stat.S_IMODE(meta.st_mode)) == (0,gid,0o2770),
+          "wrong directory identity at " + str(path))
+    print("Verified", source, "at", path, flush=True)
+
+
+check(sys.argv[1:] in (["prepare"],["verify"]), "expected prepare or verify")
+prepare = sys.argv[1] == "prepare"
+link(prepare)
+if prepare:
+    run("modprobe", "nfs")
+for env,gid in groups.items():
+    inspect(env,gid,prepare)
+connections = run("ss", "-Htn", "state", "established", "dst", peer, "dport", "=", "2049")
+endpoints = [line.split()[-2].rsplit(":",1) for line in connections.splitlines()]
+check(endpoints and all(ip == client and 0 < int(port) < 1024 for ip,port in endpoints),
+      "expected a reserved-port NFS connection from " + client)
