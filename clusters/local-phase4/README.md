@@ -201,3 +201,19 @@ Create requests one explicit confirmation such as dev/deploy after profile selec
 Use STAGE=render for an offline persistent preview. Other individual stages check their prerequisites and stop if an earlier stage is incomplete. Use universe for all three Step stages. Direct deploy.sh Step execution is disabled. New profiles do not select public publication or production traffic changes.
 
 This workflow orchestrates the local Phase 4 resources in this checkout. It requires existing clusters and approved storage, signing material and application releases. It checks Service ports and ready EndpointSlices before enabling Traefik routes. Physical custody, host forwarding, credential delivery, workstation trust and manual Pi-hole records remain outside the cluster deployment. Never run the legacy create.sh path for these local environments.
+
+### Hermes QA private DNS
+
+For the QA cluster only, verify the kube-system UID against the QA profile and confirm CoreDNS imports `/etc/coredns/custom/*.server`. Run from clusters/local-phase4 with the QA administrator context.
+
+```bash
+kubectl --context k3d-aetheric-qa apply --server-side --field-manager=forge-qa-internal-dns -f coredns-qa.yaml
+kubectl --context k3d-aetheric-qa -n step-ca exec deploy/step-ca -- nslookup -type=SOA int.aethericforge.ca.
+kubectl --context k3d-aetheric-qa -n step-ca exec deploy/step-ca -- nslookup -type=A kubernetes.default.svc.cluster.local.
+```
+
+Allow time for the projected ConfigMap and CoreDNS reload. The private zone goes to Erwin on port 5335. The public-domain aliases and Kubernetes service names are outside this forwarder. To roll back only this entry, preserve any other custom DNS keys and remove the QA key.
+
+```bash
+kubectl --context k3d-aetheric-qa -n kube-system patch configmap coredns-custom --type=merge -p '{"data":{"forge-qa-internal.server":null}}'
+```
