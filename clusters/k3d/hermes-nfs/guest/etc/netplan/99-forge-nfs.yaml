@@ -1,0 +1,12 @@
+network:
+  version: 2
+  ethernets:
+    nfsbridge0:
+      match:
+        macaddress: "52:55:55:f6:c9:38"
+      set-name: nfsbridge0
+      dhcp4: false
+      dhcp6: false
+      accept-ra: false
+      link-local: []
+      optional: true

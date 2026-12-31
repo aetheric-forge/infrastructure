@@ -47,3 +47,8 @@ These are administrator actions for a future approved deployment. No live compat
        make plan universe
 
    Verify forge-local-v2 and the rendered Certificates are Ready. A full make create universe resumes through these stages and continues to application and DNS gates. Use it only when that wider scope is approved.
+
+## Hermes storage prerequisite
+
+Follow the [shared Colima NFS runbook](../k3d/hermes-nfs/README.md) before enrollment.
+Require a successful QA kubelet mount and workload identity check before approving recovery.

@@ -1,0 +1,5 @@
+networks:
+  - socket: "/opt/socket_vmnet/run/hermes-qa.sock"
+    interface: nfsbridge0
+    macAddress: "52:55:55:f6:c9:38"
+    metric: 500
