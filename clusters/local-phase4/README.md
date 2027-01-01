@@ -138,7 +138,7 @@ The public Certbot profile defaults to Let's Encrypt production with the Cloudfl
 
 Verify host forwarding, NGINX configuration with nginx -t, incumbent routing, SNI and Host isolation and large OAuth session headers. Test S3 hostname and chain validation and confirm wrong names fail. Confirm Web and SSO through curl --resolve before DNS changes.
 
-6. Administrator applies the following A additions only after successful forwarding. DEV dev-www.aethericforge.ca and dev-sso.aethericforge.ca use 192.168.1.240. QA qa-www.aethericforge.ca and qa-sso.aethericforge.ca use 192.168.1.40. Preserve the existing apex, www, sso and admin.int overrides until cutover. Keep incumbent admin.int excluded from the writer until an explicit ownership transfer. No other manual platform duplicates. No public DNS changes.
+6. Administrator applies the following A additions only after successful forwarding. DEV dev-www.aethericforge.ca and dev-sso.aethericforge.ca use 192.168.1.240. QA qa.aethericforge.ca, qa-www.aethericforge.ca and qa-sso.aethericforge.ca use 192.168.1.40. Preserve the existing apex, www, sso and admin.int overrides until cutover. Keep incumbent admin.int excluded from the writer until an explicit ownership transfer. No other manual platform duplicates. No public DNS changes.
 
 7. Supply external-dns/external-dns-ENV-tsig with key tsig-secret through the approved credential process. The first stage installs a stopped controller and namespaced DNSEndpoint objects. Review all objects in external-dns against the grants. Restrict edits there to authorized operators. The [v0.24 TXT registry](https://github.com/kubernetes-sigs/external-dns/blob/v0.24.0/docs/registry/txt.md) uses the explicit record type prefix. Verify signed reads, exact generated TXT names and proposed changes before starting the single private replica. Do not run preview on an already active writer.
 
@@ -201,3 +201,19 @@ Create requests one explicit confirmation such as dev/deploy after profile selec
 Use STAGE=render for an offline persistent preview. Other individual stages check their prerequisites and stop if an earlier stage is incomplete. Use universe for all three Step stages. Direct deploy.sh Step execution is disabled. New profiles do not select public publication or production traffic changes.
 
 This workflow orchestrates the local Phase 4 resources in this checkout. It requires existing clusters and approved storage, signing material and application releases. It checks Service ports and ready EndpointSlices before enabling Traefik routes. Physical custody, host forwarding, credential delivery, workstation trust and manual Pi-hole records remain outside the cluster deployment. Never run the legacy create.sh path for these local environments.
+
+### Hermes QA private DNS
+
+For the QA cluster only, verify the kube-system UID against the QA profile and confirm CoreDNS imports `/etc/coredns/custom/*.server`. Run from clusters/local-phase4 with the QA administrator context.
+
+```bash
+kubectl --context k3d-aetheric-qa apply --server-side --field-manager=forge-qa-internal-dns -f coredns-qa.yaml
+kubectl --context k3d-aetheric-qa -n step-ca exec deploy/step-ca -- nslookup -type=SOA int.aethericforge.ca.
+kubectl --context k3d-aetheric-qa -n step-ca exec deploy/step-ca -- nslookup -type=A kubernetes.default.svc.cluster.local.
+```
+
+Allow time for the projected ConfigMap and CoreDNS reload. The private zone goes to Erwin on port 5335. The public-domain aliases and Kubernetes service names are outside this forwarder. To roll back only this entry, preserve any other custom DNS keys and remove the QA key.
+
+```bash
+kubectl --context k3d-aetheric-qa -n kube-system patch configmap coredns-custom --type=merge -p '{"data":{"forge-qa-internal.server":null}}'
+```
