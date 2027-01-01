@@ -206,17 +206,36 @@ def build(env, cache, out, settings=None, profile=None):
                        "*.rabbitmq-nodes.rabbitmq.svc.cluster.local"]))
     names = [n for c in certs for n in c["spec"]["dnsNames"]]
     private_acme.profiles(out,env,edge_names)
-    dump(out/"step.yaml", private_acme.step(names, storage.GROUP[env], ldap=host == "hermes"))
+    step = private_acme.step(names, storage.GROUP[env], ldap=host == "hermes")
     challenge_key = profile["challenge_key"] if profile else f"cert-manager-{env}-key"
     endpoint = f"{config['address']}:{config['port']}"
     if env == "qa":
         # Keep the service certificate in the Step policy, but do not submit
         # it to either DNS provider until service-name validation is ready.
         pending = [c for c in certs if c["metadata"]["name"] == "rabbitmq-server-tls"]
-        dump(out/"rabbitmq-pending.yaml", pending)
+        from local_paths import paths
+        jwk = paths()["FORGE_CONFIG_DIR"]/"qa-rabbitmq.jwk.json"
+        active = profile is not None and jwk.is_file()
+        if active:
+            provisioner = json.loads(jwk.read_text())
+            check(set(provisioner) == {"name","type","key","encryptedKey"} and
+                  provisioner["type"] == "JWK" and provisioner["name"] == "rabbitmq-step" and
+                  "d" not in provisioner["key"], "invalid RabbitMQ provisioner")
+            spec = pending[0]["spec"]
+            spec["issuerRef"] = dict(group="certmanager.step.sm",kind="StepIssuer",name="rabbitmq-step")
+            provisioner.update(claims=dict(defaultTLSCertDuration="720h",maxTLSCertDuration="720h"),
+                               policy=dict(x509=dict(allow=dict(dns=spec["dnsNames"]),allowWildcardNames=True)))
+            ca_config = json.loads(step[0]["data"]["ca.json"])
+            ca_config["authority"]["provisioners"].append(provisioner)
+            step[0]["data"]["ca.json"] = json.dumps(ca_config,indent=2)
+        else:
+            dump(out/"rabbitmq-pending.yaml", pending)
         certs = [c for c in certs if c not in pending]
         check(set(edge_names) == {n for c in certs for n in c["spec"]["dnsNames"]},
               "unexpected QA certificate names")
+        if active:
+            certs.extend(pending)
+    dump(out/"step.yaml", step)
     acme = private_acme.issuer(env,challenge_key,endpoint,names if env != "qa" else dynamic(env))
     if env == "qa":
         web = sorted(["qa.aethericforge.ca", fqdn(env, "www"), fqdn(env, "sso")])
