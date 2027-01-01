@@ -1,0 +1,293 @@
+# QA standalone rendering of SeaweedFS chart 4.48.0. See ../README.md before use.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: seaweedfs-s3-only
+  namespace: seaweedfs
+spec:
+  ingress:
+  - ports:
+    - port: 8334
+      protocol: TCP
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/component: seaweedfs-all-in-one
+          app.kubernetes.io/instance: seaweedfs
+          app.kubernetes.io/name: seaweedfs
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: seaweedfs-all-in-one
+      app.kubernetes.io/instance: seaweedfs
+      app.kubernetes.io/name: seaweedfs
+  policyTypes:
+  - Ingress
+---
+apiVersion: v1
+automountServiceAccountToken: true
+kind: ServiceAccount
+metadata:
+  labels:
+    app.kubernetes.io/instance: seaweedfs
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: seaweedfs
+    helm.sh/chart: seaweedfs-4.48.0
+  name: seaweedfs
+  namespace: seaweedfs
+---
+apiVersion: v1
+data:
+  master.toml: |2-
+
+    # Enter any extra configuration for master.toml here.
+    # It may be a multi-line string.
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/instance: seaweedfs
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: seaweedfs
+    helm.sh/chart: seaweedfs-4.48.0
+  name: seaweedfs-master-config
+  namespace: seaweedfs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/component: seaweedfs-all-in-one
+    app.kubernetes.io/instance: seaweedfs
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: seaweedfs
+    helm.sh/chart: seaweedfs-4.48.0
+  name: seaweedfs-all-in-one
+  namespace: seaweedfs
+spec:
+  internalTrafficPolicy: Cluster
+  ports:
+  - name: swfs-master
+    port: 9333
+    protocol: TCP
+    targetPort: 9333
+  - name: swfs-master-grpc
+    port: 19333
+    protocol: TCP
+    targetPort: 19333
+  - name: swfs-volume
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  - name: swfs-volume-grpc
+    port: 18080
+    protocol: TCP
+    targetPort: 18080
+  - name: swfs-filer
+    port: 8888
+    protocol: TCP
+    targetPort: 8888
+  - name: swfs-filer-grpc
+    port: 18888
+    protocol: TCP
+    targetPort: 18888
+  - name: swfs-s3
+    port: 8333
+    protocol: TCP
+    targetPort: 8333
+  - name: swfs-s3-tls
+    port: 8334
+    protocol: TCP
+    targetPort: 8334
+  - name: server-metrics
+    port: 9324
+    protocol: TCP
+    targetPort: 9324
+  selector:
+    app.kubernetes.io/component: seaweedfs-all-in-one
+    app.kubernetes.io/instance: seaweedfs
+    app.kubernetes.io/name: seaweedfs
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/component: seaweedfs-all-in-one
+    app.kubernetes.io/instance: seaweedfs
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: seaweedfs
+    helm.sh/chart: seaweedfs-4.48.0
+  name: seaweedfs-all-in-one
+  namespace: seaweedfs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: seaweedfs-all-in-one
+      app.kubernetes.io/instance: seaweedfs
+      app.kubernetes.io/name: seaweedfs
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      annotations:
+        checksum/master-config: ce87ae10e81bf1925d30b0e15fca03ef9a2942195872e366834483bd32deb77a
+        checksum/s3config: 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
+      labels:
+        app.kubernetes.io/component: seaweedfs-all-in-one
+        app.kubernetes.io/instance: seaweedfs
+        app.kubernetes.io/name: seaweedfs
+        helm.sh/chart: seaweedfs-4.48.0
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                app.kubernetes.io/component: seaweedfs-all-in-one
+                app.kubernetes.io/instance: seaweedfs
+                app.kubernetes.io/name: seaweedfs
+            topologyKey: kubernetes.io/hostname
+      automountServiceAccountToken: false
+      containers:
+      - command:
+        - /bin/sh
+        - -ec
+        - |
+          exec /usr/bin/weed \
+          -v=1 \
+          server \
+          -dir=/data \
+          -master \
+          -volume \
+          -ip=${POD_IP} \
+          -ip.bind=0.0.0.0 \
+          -idleTimeout=30 \
+          -volume.max=40 \
+          -master.port=9333 \
+          -master.defaultReplication=000 \
+          -master.volumeSizeLimitMB=1000 \
+          -volume.port=8080 \
+          -volume.readMode=proxy \
+          -volume.minFreeSpacePercent=1 \
+          -volume.compactionMBps=50 \
+          -metricsPort=9324 \
+          -filer \
+          -filer.port=8888 \
+          -filer.dirListLimit=100000 \
+          -filer.defaultReplicaPlacement=000 \
+          -s3 \
+          -s3.port=8333 -s3.port.https=8334 \
+          -s3.config=/etc/sw/s3/seaweedfs_s3_config \
+          "-s3.iam.readOnly=false" \
+          "-s3.cert.file=/etc/sw/s3-tls/tls.crt" \
+          "-s3.key.file=/etc/sw/s3-tls/tls.key"
+        env:
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: status.podIP
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.name
+        - name: NAMESPACE
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.namespace
+        - name: SEAWEEDFS_FULLNAME
+          value: seaweedfs
+        - name: WEED_CLUSTER_DEFAULT
+          value: sw
+        - name: WEED_CLUSTER_SW_MASTER
+          value: seaweedfs-all-in-one.seaweedfs:9333
+        - name: WEED_CLUSTER_SW_FILER
+          value: seaweedfs-all-in-one.seaweedfs:8888
+        image: chrislusf/seaweedfs:4.48
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 5
+          httpGet:
+            path: /cluster/status
+            port: 9333
+            scheme: HTTP
+          initialDelaySeconds: 20
+          periodSeconds: 30
+          successThreshold: 1
+          timeoutSeconds: 5
+        name: seaweedfs
+        ports:
+        - containerPort: 9333
+          name: swfs-mas
+        - containerPort: 19333
+          name: swfs-mas-grpc
+        - containerPort: 8080
+          name: swfs-vol
+        - containerPort: 18080
+          name: swfs-vol-grpc
+        - containerPort: 8888
+          name: swfs-fil
+        - containerPort: 18888
+          name: swfs-fil-grpc
+        - containerPort: 8333
+          name: swfs-s3
+        - containerPort: 8334
+          name: swfs-s3-tls
+        - containerPort: 9324
+          name: server-metrics
+        readinessProbe:
+          failureThreshold: 3
+          periodSeconds: 3
+          tcpSocket:
+            port: 8334
+          timeoutSeconds: 2
+        resources:
+          limits:
+            cpu: '1'
+            memory: 1Gi
+          requests:
+            cpu: 250m
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - mountPath: /data
+          name: data
+        - mountPath: /etc/sw/s3
+          name: config-s3-users
+          readOnly: true
+        - mountPath: /etc/seaweedfs/master.toml
+          name: master-config
+          readOnly: true
+          subPath: master.toml
+        - mountPath: /etc/sw/s3-tls
+          name: s3-tls
+          readOnly: true
+      enableServiceLinks: false
+      restartPolicy: Always
+      securityContext:
+        runAsGroup: 11002
+        runAsNonRoot: true
+        runAsUser: 11002
+        supplementalGroups:
+        - 11002
+      terminationGracePeriodSeconds: 60
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: seaweedfs-all-in-one-data
+      - name: config-s3-users
+        secret:
+          defaultMode: 420
+          secretName: seaweedfs-s3-config
+      - configMap:
+          name: seaweedfs-master-config
+        name: master-config
+      - name: s3-tls
+        secret:
+          secretName: seaweedfs-s3-tls

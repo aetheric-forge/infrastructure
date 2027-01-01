@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: qa-s3
+  namespace: seaweedfs
+spec:
+  ports:
+  - name: https
+    port: 443
+    targetPort: 8334
+  selector:
+    app.kubernetes.io/component: seaweedfs-all-in-one
+    app.kubernetes.io/instance: seaweedfs
+    app.kubernetes.io/name: seaweedfs

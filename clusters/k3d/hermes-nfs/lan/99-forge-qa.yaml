@@ -1,0 +1,12 @@
+network:
+  version: 2
+  ethernets:
+    qalan0:
+      match:
+        macaddress: "52:55:55:f6:c9:39"
+      set-name: qalan0
+      dhcp4: false
+      dhcp6: false
+      accept-ra: false
+      link-local: []
+      optional: true

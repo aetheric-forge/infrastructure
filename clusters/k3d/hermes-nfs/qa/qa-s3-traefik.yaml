@@ -1,0 +1,15 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: qa-s3
+  namespace: seaweedfs
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: HostSNI(`qa-s3.int.aethericforge.ca`)
+      services:
+        - name: qa-s3
+          port: 443
+  tls:
+    passthrough: true

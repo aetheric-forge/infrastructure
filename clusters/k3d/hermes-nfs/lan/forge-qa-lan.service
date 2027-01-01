@@ -1,0 +1,15 @@
+[Unit]
+Description=Attach dedicated ingress NIC to the pinned QA node
+After=docker.service forge-nfs.service
+Requires=forge-nfs.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /usr/local/lib/forge-qa-lan/attach.py
+Restart=always
+RestartSec=15
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+[Match]
+PermanentMACAddress=52:55:55:f6:c9:39
+
+[Link]
+RequiredForOnline=no
+ActivationPolicy=manual
+
+[Network]
+DHCP=no
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+ConfigureWithoutCarrier=yes
+KeepConfiguration=yes

@@ -1,0 +1,9 @@
+table inet forge_qa_lan {
+ chain ingress {
+  type filter hook prerouting priority -150; policy accept;
+  iifname "qalan0" ct state established,related accept
+  iifname "qalan0" ip saddr 192.168.1.0/24 ip daddr 192.168.1.230 tcp dport { 80, 443 } accept
+  iifname "qalan0" ip saddr 192.168.1.0/24 ip daddr 192.168.1.91 icmp type echo-request accept
+  iifname "qalan0" drop
+ }
+}

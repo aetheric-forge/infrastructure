@@ -1,0 +1,50 @@
+#!/bin/bash
+set -eu
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+run=/opt/socket_vmnet/run
+erwin_ready() {
+    /usr/sbin/arp -n -i en7 192.168.1.1 2>/dev/null |
+        grep -Ei ' at 88:a2:9e:0?7:0?d:22 on en7 ' | grep -qw permanent
+}
+pin_erwin() {
+    [[ $EUID == 0 ]] || return 1
+    /sbin/ifconfig en7 | grep -q 'ether 80:69:1a:17:17:48' || return 1
+    /sbin/ifconfig en7 | grep -q 'inet 192.168.1.40 netmask 0xffffff00' || return 1
+    /sbin/route -n get 192.168.1.1 | grep -Eq 'interface: en7$' || return 1
+    if ! erwin_ready; then
+        /usr/sbin/arp -S 192.168.1.1 88:a2:9e:07:0d:22 ifscope en7 || return 1
+    fi
+    erwin_ready
+}
+case "$1" in
+  pin-erwin) pin_erwin ;;
+  nfs|qa)
+    [[ $EUID == 0 ]]
+    until /sbin/ifconfig en7 2>/dev/null | grep -q 'ether 80:69:1a:17:17:48'; do sleep 3; done
+    if [[ $1 == nfs ]]; then
+      /sbin/ifconfig en7 192.168.1.40 netmask 255.255.255.0 up
+    fi
+    until /sbin/ifconfig en7 | grep -q 'inet 192.168.1.40 netmask 0xffffff00' && /sbin/ifconfig en7 | grep -q 'status: active'; do sleep 3; done
+    if [[ $1 == nfs ]]; then
+      pin_erwin || { echo 'Erwin static ARP verification failed on en7' >&2; exit 1; }
+    else
+      until erwin_ready; do sleep 3; done
+    fi
+    sock=$run/forge-$1.sock
+    [[ ! -L "$sock" ]]
+    if [[ -S "$sock" ]]; then
+      if /usr/sbin/lsof -n -U | grep -F "$sock" >/dev/null; then exit 1; fi
+      mv "$sock" "$sock.stale.$(date +%s)"
+    fi
+    exec /opt/socket_vmnet/bin/socket_vmnet --vmnet-mode=bridged --socket-group=brian --vmnet-interface=en7 "$sock"
+    ;;
+  colima)
+    [[ $(id -un) == brian ]]
+    export HOME=/Users/brian PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+    cd "$HOME"
+    until [[ -S $run/forge-nfs.sock && -S $run/forge-qa.sock && -w $run/forge-nfs.sock && -w $run/forge-qa.sock ]] && grep -q forge-qa.sock "$HOME/.colima/_lima/_config/override.yaml"; do sleep 5; done
+    if colima status -p default >/dev/null 2>&1; then exit 0; fi
+    exec /opt/homebrew/bin/colima start -p default
+    ;;
+  *) exit 2 ;;
+esac
