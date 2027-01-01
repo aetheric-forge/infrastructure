@@ -162,8 +162,12 @@ def build(env, cache, out, settings=None, profile=None):
     (out/"identity.json").write_text(json.dumps(dict(host=host, environment=env, uid=uid)))
     namespaces = sorted({v[0] for v in APPS.values()} | {"step-ca", "cert-manager", "external-dns", "velero", "forge-db"})
     dump(out/"namespaces.yaml", [obj("v1","Namespace", n) for n in namespaces])
-    cm = helm(cache, "cert-manager", "cert-manager", "cert-manager-v1.18.2.tgz",
-              {"crds":{"enabled":True},"startupapicheck":{"enabled":False}})
+    manager = {"crds":{"enabled":True},"startupapicheck":{"enabled":False}}
+    if env == "qa":
+        # QA CoreDNS forwards the private zone to BIND on 5335. Direct NS
+        # checks on port 53 hit Pi-hole's negative cache between orders.
+        manager["extraArgs"] = ["--dns01-recursive-nameservers-only"]
+    cm = helm(cache, "cert-manager", "cert-manager", "cert-manager-v1.18.2.tgz", manager)
     dump(out/"manager.yaml", cm)
     routes, certs, records, grants, fronts, edge_names = [], [], [], [], [], []
     for app, (ns, service, port, secret, http) in APPS.items():
