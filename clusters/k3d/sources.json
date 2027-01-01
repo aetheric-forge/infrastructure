@@ -43,6 +43,26 @@
     "sha256": "3422ce9fdf9a5c178acfe888eeb6233b2f2c0b57211ef91b6d376fe2eef522b9",
     "url": "https://codeload.github.com/mongodb/mongodb-kubernetes-operator/tar.gz/refs/tags/v0.12.0"
   },
+  "qa-26.8.4-keycloakoidcclients.k8s.keycloak.org-v1.yml": {
+    "sha256": "15d9199822d1918438bd1d093eee3ec8406e7f9d0837c4527fd6da99c63b058a",
+    "url": "https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/26.8.4/kubernetes/keycloakoidcclients.k8s.keycloak.org-v1.yml"
+  },
+  "qa-26.8.4-keycloakrealmimports.k8s.keycloak.org-v1.yml": {
+    "sha256": "8d552e1864d78117a07e535479ddb36e16a42b2695726c875f44828e1323edd4",
+    "url": "https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/26.8.4/kubernetes/keycloakrealmimports.k8s.keycloak.org-v1.yml"
+  },
+  "qa-26.8.4-keycloaks.k8s.keycloak.org-v1.yml": {
+    "sha256": "20c51247cb6cbc6158098caabeaf6b429dc8c016e35829f5ddd9c468b7582667",
+    "url": "https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/26.8.4/kubernetes/keycloaks.k8s.keycloak.org-v1.yml"
+  },
+  "qa-26.8.4-keycloaksamlclients.k8s.keycloak.org-v1.yml": {
+    "sha256": "7c69d146f610f3c40acf4466518e89615b6fce7ee2a03d75cd93b7a9a7bf259e",
+    "url": "https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/26.8.4/kubernetes/keycloaksamlclients.k8s.keycloak.org-v1.yml"
+  },
+  "qa-26.8.4-kubernetes.yml": {
+    "sha256": "bea1daa1392945c3218e45e7d3fb1cd7f9f86f5dbacd0c27efe8a9d10411b01a",
+    "url": "https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/26.8.4/kubernetes/kubernetes.yml"
+  },
   "rabbit.yml": {
     "sha256": "d859369dc044d765f316fe50dbc45368ef99a99bc4d1268ae6187d7a98b319bd",
     "url": "https://github.com/rabbitmq/cluster-operator/releases/download/v2.21.1/cluster-operator.yml"

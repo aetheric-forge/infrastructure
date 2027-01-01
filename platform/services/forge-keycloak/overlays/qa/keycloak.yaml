@@ -1,0 +1,46 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: forge-keycloak
+  namespace: keycloak-system
+spec:
+  instances: 1
+  automountServiceAccountToken: false
+  bootstrapAdmin:
+    user:
+      secret: forge-keycloak-admin
+  db:
+    vendor: postgres
+    url: jdbc:postgresql://forge-db-rw.forge-db.svc.cluster.local:5432/keycloak?sslmode=verify-full&sslrootcert=/opt/keycloak/conf/truststores/configmap-forge-db-server-ca/ca.pem
+    usernameSecret: {name: forge-keycloak-db, key: username}
+    passwordSecret: {name: forge-keycloak-db, key: password}
+    poolInitialSize: 2
+    poolMinSize: 2
+    poolMaxSize: 15
+  truststores:
+    erwin:
+      configMap: {name: erwin-ldap-ca}
+    forge-db:
+      configMap: {name: forge-db-server-ca}
+  hostname:
+    hostname: https://qa-sso.aethericforge.ca
+    strict: true
+  http:
+    tlsSecret: forge-keycloak-tls
+    httpEnabled: false
+  ingress: {enabled: false}
+  networkPolicy:
+    enabled: true
+    https:
+      - namespaceSelector:
+          matchLabels: {kubernetes.io/metadata.name: kube-system}
+        podSelector:
+          matchLabels: {app.kubernetes.io/name: traefik}
+      - podSelector:
+          matchLabels: {app.kubernetes.io/name: keycloak-operator}
+    management:
+      - podSelector:
+          matchLabels: {app.kubernetes.io/name: keycloak-operator}
+  resources:
+    requests: {cpu: 250m, memory: 768Mi}
+    limits: {memory: 1536Mi}

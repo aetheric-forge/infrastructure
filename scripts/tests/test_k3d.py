@@ -206,7 +206,13 @@ class Charts(unittest.TestCase):
                 self.assertNotIn(needle,text)
             for other in set(storage.GROUP)-{env}:
                 self.assertNotIn("/srv/kubernetes/"+other,text)
-            self.assertEqual(resource(nodes,"keycloak","Ingress")["spec"]["rules"][0]["host"],v["SSO_HOST"])
+            if env == "qa":
+                route = resource(nodes, "keycloak", "IngressRouteTCP")["spec"]
+                self.assertTrue(route["tls"]["passthrough"])
+                self.assertEqual(route["routes"][0]["match"], f"HostSNI(`{v['SSO_HOST']}`)")
+                self.assertEqual(route["routes"][0]["services"][0]["port"], 8443)
+            else:
+                self.assertEqual(resource(nodes,"keycloak","Ingress")["spec"]["rules"][0]["host"],v["SSO_HOST"])
             self.assertEqual(len([x for x in nodes if x.startswith("storage-")]),8)
             for key in platform.DURABLE:
                 if env == "qa" and key == "postgres":
@@ -247,6 +253,41 @@ class Charts(unittest.TestCase):
             self.assertTrue(schedule["paused"])
             self.assertIn("seaweedfs",schedule["template"]["excludedNamespaces"])
             self.assertFalse(schedule["template"]["defaultVolumesToFsBackup"])
+
+    def test_qa_keycloak(self):
+        nodes = self.outputs["qa"]
+        for key in ("keycloak-operator", "keycloak-db", "keycloak"):
+            self.assertIn("hold", nodes[key])
+        dep = resource(nodes, "keycloak-operator", "Deployment")
+        self.assertTrue(dep["spec"]["template"]["spec"]["containers"][0]["image"].endswith(":26.8.4"))
+        role = resource(nodes, "keycloak-db", "DatabaseRole")["spec"]
+        db = resource(nodes, "keycloak-db", "Database")["spec"]
+        self.assertEqual(role["name"], db["owner"])
+        self.assertFalse(any(role[k] for k in ("superuser", "createdb", "createrole")))
+        self.assertEqual(db["databaseReclaimPolicy"], "retain")
+        kc = resource(nodes, "keycloak", "Keycloak")["spec"]
+        self.assertFalse(kc["ingress"]["enabled"])
+        self.assertIn("sslmode=verify-full", kc["db"]["url"])
+        self.assertEqual(set(kc["truststores"]), {"forge-db", "erwin"})
+
+    def test_qa_ldap_access(self):
+        for env, nodes in self.outputs.items():
+            maps = {x["metadata"]["name"]: x.get("data", {}) for x in nodes["argocd"]["resources"]
+                    if x["kind"] == "ConfigMap"}
+            rbac = maps["argocd-rbac-cm"]
+            self.assertEqual(rbac["policy.default"], "role:readonly")
+            if env != "qa":
+                self.assertNotIn("argocd-admins", rbac.get("policy.csv", ""))
+                continue
+            self.assertEqual(rbac["scopes"], "[groups]")
+            self.assertEqual(rbac["policy.csv"].strip(), "g, argocd-admins, role:admin")
+            self.assertIn("groups", maps["argocd-cm"]["oidc.config"])
+            console = resource(nodes, "console", "ConfigMap")["data"]
+            self.assertEqual(console["OAUTH2_PROXY_ALLOWED_GROUPS"], "seaweedfs-admins")
+            self.assertEqual(console["OAUTH2_PROXY_REDIRECT_URL"],
+                             "https://qa-console.int.aethericforge.ca/oauth2/callback")
+            for name in ("institution", "argocd", "console"):
+                self.assertIn("hold", nodes[name])
 
     def test_boundaries(self):
         for nodes in self.outputs.values():

@@ -92,9 +92,16 @@ def workloads(v, records):
     rabbit["spec"]["persistence"]["storageClassName"] = sc
     rabbit["spec"]["service"] = {"type": "ClusterIP"}
     rabbit["spec"]["override"]["statefulSet"]["spec"]["template"]["spec"]["securityContext"] = runtime(records["rabbitmq"])
-    kc = one("services/forge-keycloak/overlays/dev/keycloak")
-    kc["spec"]["db"]["host"] = "forge-db-rw.forge-db.svc.cluster.local"
-    kc["spec"]["hostname"]["hostname"] = v["SSO_HOST"]
+    if v["ENVIRONMENT"] == "qa":
+        path = "services/forge-keycloak/overlays/qa/"
+        keycloak = [one(path + "keycloak"), one(path + "route")]
+        keycloak_db = source(path + "database")
+    else:
+        kc = one("services/forge-keycloak/overlays/dev/keycloak")
+        kc["spec"]["db"]["host"] = "forge-db-rw.forge-db.svc.cluster.local"
+        kc["spec"]["hostname"]["hostname"] = v["SSO_HOST"]
+        keycloak = [kc, ingress(one("services/forge-keycloak/overlays/dev/ingress"), v["SSO_HOST"])]
+        keycloak_db = []
     console = source("services/seaweedfs/overlays/prod/console")
     console[0]["data"].update(OAUTH2_PROXY_OIDC_ISSUER_URL=v["KEYCLOAK_ISSUER"],
                               OAUTH2_PROXY_REDIRECT_URL="https://" + private("console") + "/oauth2/callback")
@@ -105,7 +112,7 @@ def workloads(v, records):
                  + [redis_service,redis],
         "postgres": [db], "mongo": [mongo],
         "rabbitmq": [rabbit,ingress(one("services/rabbitmq/overlays/dev/ingress"),private("rabbitmq"))],
-        "keycloak": [kc,ingress(one("services/forge-keycloak/overlays/dev/ingress"),v["SSO_HOST"])],
+        "keycloak": keycloak, "keycloak-db": keycloak_db,
         "console": console, "argocd": [ingress(one("services/argocd/overlays/dev/ingress"),private("argocd"))],
         "s3-route": [ingress(one("services/seaweedfs/overlays/prod/ingress-s3"),private("s3"))],
         "pg-backup": [] if v["ENVIRONMENT"] == "qa" else [one("services/forge-db/base/forge-db-nightly-backup")],
@@ -113,7 +120,7 @@ def workloads(v, records):
 
 
 def controllers(v, inputs, records):
-    ops = inputs.operators()
+    ops = inputs.operators(qa=v["ENVIRONMENT"] == "qa")
     r = {"mongo-operator": ops["forge-mongo"], "rabbit-operator": ops["rabbitmq"],
          "keycloak-operator": ops["keycloak"],
          "cnpg": inputs.helm("operators/cnpg", version="0.30.0" if v["ENVIRONMENT"] == "qa" else None),
@@ -143,6 +150,12 @@ def controllers(v, inputs, records):
     conf = yaml.safe_load(oidc["cm"]["oidc.config"])
     conf["issuer"] = v["KEYCLOAK_ISSUER"]
     argo["configs"]["cm"]["oidc.config"] = yaml.safe_dump(conf)
+    if v["ENVIRONMENT"] == "qa":
+        # Only this dedicated LDAP group receives the Argo CD administrator role.
+        argo["configs"]["rbac"].update({
+            "scopes": "[groups]",
+            "policy.csv": "g, argocd-admins, role:admin\n",
+        })
     r["argocd"] = [x for x in inputs.helm("services/argocd",argo,reset=True)
                    if not x["metadata"]["name"].startswith("argocd-applicationset-controller")]
     # Split the OIDC console and bucket enrollment from the storage bootstrap.
@@ -185,6 +198,9 @@ def graph(v):
         if name in ("postgres","mongo","mongo-logs","rabbitmq"):
             nodes["storage-"+name]["hold"] = "Confirm operator reservation, metadata and adoption before precreation"
     if v["ENVIRONMENT"] == "qa":
+        nodes["keycloak-operator"]["hold"] = "QA operator and CRDs are already installed. Review upgrades separately."
+        nodes["keycloak-db"]["secrets"] = ["forge-db/keycloak-db"]
+        nodes["keycloak"]["hold"] = "Verify QA trust bundles, retained database and operator before changes"
         nodes["cnpg"]["hold"] = "Managed by Helm release cnpg in cnpg-system"
         nodes["storage-postgres"]["hold"] = "CNPG owns the PVC and the Hermes bind requires independent verification"
         nodes["postgres"]["secrets"] = ["forge-db/forge-cnpg-superuser"]
