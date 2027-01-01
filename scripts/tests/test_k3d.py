@@ -79,6 +79,29 @@ class Platform(unittest.TestCase):
             self.assertNotIn("step ca init",init["command"][-1])
             self.assertNotIn("local-path",json.dumps(items))
 
+    def test_qa_postgres(self):
+        v, records = fixture("qa")
+        spec = platform.workloads(v, records)["postgres"][0]["spec"]
+        self.assertRegex(spec["imageName"], r":17\.12-system-trixie@sha256:[a-f0-9]{64}$")
+        self.assertEqual((spec["postgresUID"], spec["postgresGID"]), (26, 102))
+        self.assertEqual(records["postgres"]["primaryGid"], spec["postgresGID"])
+        self.assertTrue(spec["bootstrap"]["initdb"]["dataChecksums"])
+        self.assertEqual(spec["instances"], 1)
+        self.assertEqual(spec["storage"]["size"], records["postgres"]["size"])
+        template = spec["storage"]["pvcTemplate"]
+        self.assertEqual(template["volumeName"], records["postgres"]["pv"])
+        self.assertEqual(template["selector"]["matchLabels"], {"forge.qa/workload": "postgres"})
+        for key in ("backup", "plugins", "managed"):
+            self.assertNotIn(key, spec)
+
+    def test_reject_generic_qa_postgres_binding(self):
+        v, records = fixture("qa")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            profiles.write(root/"record.json", records["postgres"])
+            with self.assertRaisesRegex(storage.StorageError, "Hermes bind"):
+                platform.run(SimpleNamespace(bindings=[root]), root, v, {})
+
     def test_compose_reference(self):
         import hashlib
         for path,digest in COMPOSE.items():
@@ -186,9 +209,23 @@ class Charts(unittest.TestCase):
             self.assertEqual(resource(nodes,"keycloak","Ingress")["spec"]["rules"][0]["host"],v["SSO_HOST"])
             self.assertEqual(len([x for x in nodes if x.startswith("storage-")]),8)
             for key in platform.DURABLE:
+                if env == "qa" and key == "postgres":
+                    self.assertIn("hold", nodes["storage-postgres"])
+                    self.assertEqual(nodes["storage-postgres"]["resources"], [])
+                    continue
                 pv,pvc=nodes["storage-"+key]["resources"]
                 self.assertEqual(pv["spec"]["persistentVolumeReclaimPolicy"],"Retain")
                 self.assertEqual(pvc["spec"]["volumeName"],pv["metadata"]["name"])
+
+    def test_cnpg_qa(self):
+        qa = self.outputs["qa"]
+        self.assertIn("hold", qa["cnpg"])
+        self.assertIn("hold", qa["pg-backup"])
+        self.assertEqual(qa["pg-backup"]["resources"], [])
+        for env, nodes in self.outputs.items():
+            deployment = resource(nodes, "cnpg", "Deployment")
+            image = deployment["spec"]["template"]["spec"]["containers"][0]["image"]
+            self.assertEqual(image.split(":")[-1], "1.31.0" if env == "qa" else "1.26.0")
 
     def test_storage_chart_and_backup(self):
         for env,nodes in self.outputs.items():

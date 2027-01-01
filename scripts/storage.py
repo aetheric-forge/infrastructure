@@ -50,6 +50,8 @@ def contract(env, server):
 def record(values, workload):
     ns, claim, size, identity = VOLUMES[workload]
     env = values["ENVIRONMENT"]
+    if env == "qa" and workload == "postgres":
+        identity = (26, 102)
     return dict(version=1, environment=env, workload=workload, server=SERVER,
                 filesystem=FILESYSTEM, export=values["NFS_ROOT"], gid=values["NFS_GID"],
                 path=values["NFS_ROOT"] + "/" + workload, pv=f"forge-{env}-{workload}",

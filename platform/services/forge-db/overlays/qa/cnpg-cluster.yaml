@@ -1,0 +1,33 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: forge-db
+  namespace: forge-db
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.12-system-trixie@sha256:9e0eba9a84f73119694d0d43c8a379c045aa4052f01f5a6886dc6513725818f5
+  postgresUID: 26
+  postgresGID: 102
+  enableSuperuserAccess: true
+  superuserSecret:
+    name: forge-cnpg-superuser
+  bootstrap:
+    initdb:
+      dataChecksums: true
+  storage:
+    size: 10Gi
+    pvcTemplate:
+      volumeName: forge-qa-postgres
+      selector:
+        matchLabels:
+          forge.qa/workload: postgres
+    storageClass: forge-qa-retained
+  postgresql:
+    parameters:
+      shared_buffers: 128MB
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      memory: 1Gi

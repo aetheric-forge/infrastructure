@@ -70,13 +70,16 @@ def workloads(v, records):
     redis_service["metadata"].pop("annotations")
     redis_service["spec"]["type"] = "ClusterIP"
 
-    db = one("services/forge-db/overlays/dev/cnpg-cluster")
-    ds = db["spec"]
-    ds.pop("managed")
-    ds.update(postgresUID=26, postgresGID=26)
-    ds["storage"]["storageClass"] = sc
-    ds["backup"]["barmanObjectStore"].update(destinationPath="s3://forge-db/forge-db",
-                                            endpointURL=v["S3_ENDPOINT"])
+    if v["ENVIRONMENT"] == "qa":
+        db = one("services/forge-db/overlays/qa/cnpg-cluster")
+    else:
+        db = one("services/forge-db/overlays/dev/cnpg-cluster")
+        ds = db["spec"]
+        ds.pop("managed")
+        ds.update(postgresUID=26, postgresGID=26)
+        ds["storage"]["storageClass"] = sc
+        ds["backup"]["barmanObjectStore"].update(destinationPath="s3://forge-db/forge-db",
+                                                endpointURL=v["S3_ENDPOINT"])
     mongo = one("services/forge-mongo/overlays/dev/mongodb")
     state = mongo["spec"]["statefulSet"]["spec"]
     state["volumeClaimTemplates"] = []
@@ -105,14 +108,15 @@ def workloads(v, records):
         "keycloak": [kc,ingress(one("services/forge-keycloak/overlays/dev/ingress"),v["SSO_HOST"])],
         "console": console, "argocd": [ingress(one("services/argocd/overlays/dev/ingress"),private("argocd"))],
         "s3-route": [ingress(one("services/seaweedfs/overlays/prod/ingress-s3"),private("s3"))],
-        "pg-backup": [one("services/forge-db/base/forge-db-nightly-backup")],
+        "pg-backup": [] if v["ENVIRONMENT"] == "qa" else [one("services/forge-db/base/forge-db-nightly-backup")],
     }
 
 
 def controllers(v, inputs, records):
     ops = inputs.operators()
     r = {"mongo-operator": ops["forge-mongo"], "rabbit-operator": ops["rabbitmq"],
-         "keycloak-operator": ops["keycloak"], "cnpg": inputs.helm("operators/cnpg"),
+         "keycloak-operator": ops["keycloak"],
+         "cnpg": inputs.helm("operators/cnpg", version="0.30.0" if v["ENVIRONMENT"] == "qa" else None),
          "metallb": inputs.helm("core/metallb"),
          "cert-manager": inputs.helm("core/cert-manager",dict(crds=dict(enabled=True),extraArgs=[])),
          "ingress": inputs.helm("core/ingress-nginx",dict(controller=dict(
@@ -180,6 +184,10 @@ def graph(v):
         nodes["storage-"+name] = dict(requires=["storage-class"], volume=name)
         if name in ("postgres","mongo","mongo-logs","rabbitmq"):
             nodes["storage-"+name]["hold"] = "Confirm operator reservation, metadata and adoption before precreation"
+    if v["ENVIRONMENT"] == "qa":
+        nodes["cnpg"]["hold"] = "Managed by Helm release cnpg in cnpg-system"
+        nodes["storage-postgres"]["hold"] = "CNPG owns the PVC and the Hermes bind requires independent verification"
+        nodes["postgres"]["secrets"] = ["forge-db/forge-cnpg-superuser"]
     deps = {key: item.get("requires", []) for key,item in nodes.items()}
     order = list(TopologicalSorter(deps).static_order())
     storage.check(set(order) == set(nodes), "unknown platform dependency")
@@ -214,6 +222,9 @@ def build(v, cache, records):
                 meta["annotations"] = {**(meta.get("annotations") or {}), "metallb.io/address-pool": "private-pool"}
     resources["namespaces"] = [obj("Namespace",ns) for ns in NS]
     for name in DURABLE:
+        if v["ENVIRONMENT"] == "qa" and name == "postgres":
+            # The operator owns this claim. A generic NFS pair conflicts with the live local PV.
+            continue
         sc, pv, pvc = storage.manifests(records[name])
         if not records[name]["volumeId"]:
             pv["metadata"].pop("annotations")
@@ -254,6 +265,8 @@ def run(args, root, v, target):
             rec = profiles.read(folder/"record.json")
             key = rec["workload"]
             storage.check(key in DURABLE and key not in reviewed, "invalid binding selection")
+            storage.check((v["ENVIRONMENT"], key) != ("qa", "postgres"),
+                          "QA PostgreSQL uses the Hermes bind and an operator-owned claim")
             storage.validate(v,key,rec,rec["state"])
             expected = dict(apiVersion="v1",kind="List",items=storage.manifests(rec))
             storage.check(profiles.read(folder/"bindings.json") == expected,"altered binding output")
