@@ -1,0 +1,14 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: qa-sso
+  namespace: keycloak-system
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: HostSNI(`qa-sso.aethericforge.ca`)
+      services:
+        - name: forge-keycloak-service
+          port: 8443
+  tls:
+    passthrough: true

@@ -1,0 +1,253 @@
+{
+  "apiVersion": "k8s.keycloak.org/v2beta1",
+  "kind": "KeycloakRealmImport",
+  "metadata": {
+    "name": "qa-institution",
+    "namespace": "keycloak-system"
+  },
+  "spec": {
+    "keycloakCRName": "forge-keycloak",
+    "placeholders": {
+      "ERWIN_DN": {
+        "secret": {
+          "name": "erwin-bind",
+          "key": "dn"
+        }
+      },
+      "ERWIN_PASSWORD": {
+        "secret": {
+          "name": "erwin-bind",
+          "key": "password"
+        }
+      }
+    },
+    "realm": {
+      "realm": "int.aethericforge.ca",
+      "enabled": true,
+      "registrationAllowed": false,
+      "resetPasswordAllowed": false,
+      "loginWithEmailAllowed": false,
+      "editUsernameAllowed": false,
+      "bruteForceProtected": true,
+      "sslRequired": "all",
+      "components": {
+        "org.keycloak.storage.UserStorageProvider": [
+          {
+            "name": "Erwin",
+            "providerId": "ldap",
+            "config": {
+              "enabled": [
+                "true"
+              ],
+              "vendor": [
+                "other"
+              ],
+              "priority": [
+                "0"
+              ],
+              "editMode": [
+                "READ_ONLY"
+              ],
+              "importEnabled": [
+                "true"
+              ],
+              "syncRegistrations": [
+                "false"
+              ],
+              "connectionUrl": [
+                "ldaps://ldap.int.aethericforge.ca:636"
+              ],
+              "usersDn": [
+                "ou=people,dc=int,dc=aethericforge,dc=ca"
+              ],
+              "bindDn": [
+                "${ERWIN_DN}"
+              ],
+              "bindCredential": [
+                "${ERWIN_PASSWORD}"
+              ],
+              "authType": [
+                "simple"
+              ],
+              "usernameLDAPAttribute": [
+                "uid"
+              ],
+              "rdnLDAPAttribute": [
+                "uid"
+              ],
+              "uuidLDAPAttribute": [
+                "entryUUID"
+              ],
+              "userObjectClasses": [
+                "inetOrgPerson, posixAccount"
+              ],
+              "customUserSearchFilter": [
+                "(mail=*)"
+              ],
+              "searchScope": [
+                "1"
+              ],
+              "useTruststoreSpi": [
+                "always"
+              ],
+              "startTls": [
+                "false"
+              ],
+              "connectionPooling": [
+                "true"
+              ],
+              "pagination": [
+                "true"
+              ],
+              "cachePolicy": [
+                "NO_CACHE"
+              ],
+              "fullSyncPeriod": [
+                "300"
+              ],
+              "changedSyncPeriod": [
+                "-1"
+              ],
+              "connectionTimeout": [
+                "5000"
+              ],
+              "readTimeout": [
+                "10000"
+              ]
+            },
+            "subComponents": {
+              "org.keycloak.storage.ldap.mappers.LDAPStorageMapper": [
+                {
+                  "name": "username",
+                  "providerId": "user-attribute-ldap-mapper",
+                  "config": {
+                    "user.model.attribute": [
+                      "username"
+                    ],
+                    "ldap.attribute": [
+                      "uid"
+                    ],
+                    "read.only": [
+                      "true"
+                    ],
+                    "always.read.value.from.ldap": [
+                      "true"
+                    ],
+                    "is.mandatory.in.ldap": [
+                      "true"
+                    ]
+                  }
+                },
+                {
+                  "name": "email",
+                  "providerId": "user-attribute-ldap-mapper",
+                  "config": {
+                    "user.model.attribute": [
+                      "email"
+                    ],
+                    "ldap.attribute": [
+                      "mail"
+                    ],
+                    "read.only": [
+                      "true"
+                    ],
+                    "always.read.value.from.ldap": [
+                      "true"
+                    ],
+                    "is.mandatory.in.ldap": [
+                      "true"
+                    ]
+                  }
+                },
+                {
+                  "name": "first name",
+                  "providerId": "user-attribute-ldap-mapper",
+                  "config": {
+                    "user.model.attribute": [
+                      "firstName"
+                    ],
+                    "ldap.attribute": [
+                      "givenName"
+                    ],
+                    "read.only": [
+                      "true"
+                    ],
+                    "always.read.value.from.ldap": [
+                      "true"
+                    ],
+                    "is.mandatory.in.ldap": [
+                      "false"
+                    ]
+                  }
+                },
+                {
+                  "name": "last name",
+                  "providerId": "user-attribute-ldap-mapper",
+                  "config": {
+                    "user.model.attribute": [
+                      "lastName"
+                    ],
+                    "ldap.attribute": [
+                      "sn"
+                    ],
+                    "read.only": [
+                      "true"
+                    ],
+                    "always.read.value.from.ldap": [
+                      "true"
+                    ],
+                    "is.mandatory.in.ldap": [
+                      "false"
+                    ]
+                  }
+                },
+                {
+                  "name": "Erwin POSIX groups",
+                  "providerId": "group-ldap-mapper",
+                  "config": {
+                    "groups.dn": [
+                      "ou=groups,dc=int,dc=aethericforge,dc=ca"
+                    ],
+                    "group.name.ldap.attribute": [
+                      "cn"
+                    ],
+                    "group.object.classes": [
+                      "posixGroup"
+                    ],
+                    "preserve.group.inheritance": [
+                      "false"
+                    ],
+                    "ignore.missing.groups": [
+                      "true"
+                    ],
+                    "membership.ldap.attribute": [
+                      "memberUid"
+                    ],
+                    "membership.attribute.type": [
+                      "UID"
+                    ],
+                    "membership.user.ldap.attribute": [
+                      "uid"
+                    ],
+                    "mode": [
+                      "READ_ONLY"
+                    ],
+                    "user.roles.retrieve.strategy": [
+                      "LOAD_GROUPS_BY_MEMBER_ATTRIBUTE"
+                    ],
+                    "drop.non.existing.groups.during.sync": [
+                      "false"
+                    ],
+                    "groups.path": [
+                      "/"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: keycloak
+  namespace: forge-db
+spec:
+  cluster: {name: forge-db}
+  name: keycloak
+  comment: QA Keycloak database owner
+  login: true
+  superuser: false
+  createdb: false
+  createrole: false
+  passwordSecret: {name: keycloak-db}
+  databaseRoleReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: keycloak
+  namespace: forge-db
+spec:
+  cluster: {name: forge-db}
+  name: keycloak
+  owner: keycloak
+  databaseReclaimPolicy: retain

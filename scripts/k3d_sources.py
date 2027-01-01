@@ -86,7 +86,7 @@ class Inputs:
                 obj["metadata"].setdefault("namespace", namespace)
         return objects
 
-    def operators(self):
+    def operators(self, *, qa=False):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with tarfile.open(self.cache / "mongo.tgz") as archive:
@@ -96,7 +96,8 @@ class Inputs:
             result = {}
             for operator, namespace in (("forge-mongo", "forge-mongo"), ("rabbitmq", "rabbitmq-system"),
                                         ("keycloak", "keycloak-system")):
-                spec = source("operators/" + operator + "/base/kustomization")[0]
+                variant = "qa" if qa and operator == "keycloak" else "base"
+                spec = source(f"operators/{operator}/{variant}/kustomization")[0]
                 files = []
                 for url in spec["resources"]:
                     if url == "namespace.yaml":

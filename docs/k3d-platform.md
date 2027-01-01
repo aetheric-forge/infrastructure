@@ -1,6 +1,8 @@
 # Existing-cluster platform • Phase 3
 
 For the deployed QA PostgreSQL operator, storage and recovery limits, see the [CNPG checkpoint](qa-cnpg.md). The shared chart and storage examples below predate this QA deployment.
+See the [QA Keycloak checkpoint](qa-keycloak.md) for the deployed operator, federation and pending application callbacks.
+
 
 ## Integration with Phase 4
 
