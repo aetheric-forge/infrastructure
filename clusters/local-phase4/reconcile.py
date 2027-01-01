@@ -186,6 +186,10 @@ class Live:
             return True
         if stage=="issuer":
             self.require("challenge_policy")
+            if self.env == "qa":
+                check(self.get("secret","cloudflare-qa-dns01","-n","cert-manager",
+                               output="jsonpath={.data.api-token}"),
+                      "deliver cert-manager/cloudflare-qa-dns01 key api-token")
             name = f"cert-manager-{self.env}-tsig"
             check(self.get("secret",name,"-n","cert-manager",output="jsonpath={.data.tsig-secret}"),
                   f"deliver cert-manager/{name} key tsig-secret for private DNS-01")

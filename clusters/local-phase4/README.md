@@ -217,3 +217,11 @@ Allow time for the projected ConfigMap and CoreDNS reload. The private zone goes
 ```bash
 kubectl --context k3d-aetheric-qa -n kube-system patch configmap coredns-custom --type=merge -p '{"data":{"forge-qa-internal.server":null}}'
 ```
+
+### Hermes QA workload issuance
+
+The QA issuer uses the private Step CA ACME directory for twelve of the thirteen workload certificates. Its RFC2136 solver handles the five internal application names on Erwin. Its Cloudflare DNS-01 solver handles only qa.aethericforge.ca, qa-www.aethericforge.ca and qa-sso.aethericforge.ca. These workload certificates are independent of the Let's Encrypt edge lineage on Hermes.
+
+Deliver the Cloudflare API token as key `api-token` in `cert-manager/cloudflare-qa-dns01` through the credential process. Keep values out of renders and Git. If rotating a shared token, update both the Secret and the separate Hermes Certbot credential. Check challenge creation and cleanup on both providers before recording the QA challenge policy reference.
+
+The thirteenth certificate, `rabbitmq-server-tls`, uses a [namespaced StepIssuer](qa-step-issuer.md) for Kubernetes service names. The QA profile includes it in `certificates.yaml` when the dedicated provisioner file is present. Otherwise it stays in `rabbitmq-pending.yaml`. Apply only named stages.

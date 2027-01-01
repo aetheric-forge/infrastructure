@@ -61,9 +61,23 @@ class WebAliases(unittest.TestCase):
                     config, _, deploy = yaml.safe_load_all((out/"step.yaml").read_text())
                     policy = json.loads(config["data"]["ca.json"])["authority"]["provisioners"][0]["policy"]
                     names = {n for c in certs for n in c["spec"]["dnsNames"]}
-                    self.assertEqual(set(policy["x509"]["allow"]["dns"]), names)
+                    allowed = set(names)
+                    if env == "qa":
+                        pending = yaml.safe_load((out/"rabbitmq-pending.yaml").read_text())
+                        self.assertEqual(pending["metadata"]["name"], "rabbitmq-server-tls")
+                        allowed.update(pending["spec"]["dnsNames"])
+                        self.assertEqual(len(certs), 12)
+                    self.assertEqual(set(policy["x509"]["allow"]["dns"]), allowed)
                     acme = json.loads((out/"issuer.template.json").read_text())["spec"]["acme"]
-                    self.assertEqual(set(acme["solvers"][0]["selector"]["dnsNames"]), names)
+                    solvers = acme["solvers"]
+                    self.assertEqual(len(solvers), 2 if env == "qa" else 1)
+                    web = set()
+                    if env == "qa":
+                        web = set(hosts + ["qa-sso.aethericforge.ca"])
+                        self.assertEqual(set(solvers[1]["selector"]["dnsNames"]), web)
+                        self.assertEqual(solvers[1]["dns01"]["cloudflare"]["apiTokenSecretRef"],
+                                         {"name":"cloudflare-qa-dns01","key":"api-token"})
+                    self.assertEqual(set(solvers[0]["selector"]["dnsNames"]), names - web)
                     self.assertEqual("qa.aethericforge.ca" in names, env == "qa")
                     self.assertNotIn("qa.aethericforge.ca", (out/"records.yaml").read_text())
                     for host in hosts:
