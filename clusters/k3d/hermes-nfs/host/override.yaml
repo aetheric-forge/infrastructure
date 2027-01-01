@@ -1,5 +1,9 @@
 networks:
-  - socket: "/opt/socket_vmnet/run/hermes-qa.sock"
+  - socket: "/opt/socket_vmnet/run/forge-nfs.sock"
     interface: nfsbridge0
     macAddress: "52:55:55:f6:c9:38"
     metric: 500
+  - socket: "/opt/socket_vmnet/run/forge-qa.sock"
+    interface: qalan0
+    macAddress: "52:55:55:f6:c9:39"
+    metric: 510

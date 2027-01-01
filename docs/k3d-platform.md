@@ -83,3 +83,22 @@ Every requires list in the shared root is authoritative. The following chains ex
 - Phase 4 must review RFC2136, private split view, independently optional Cloudflare and issuer inputs. External-dns 1.24.0 is pinned here because the previous base did not pin it. Both controllers render at zero replicas with separate ownership and explicit opt-in. Private DNS owns the shared CRDs. No public record publishing is needed for DNS-01. Confirm trusted SSO/Web chains, S3 upstream trust and service TLS before removing holds.
 - Phase 5 must prove scoped database users, buckets, broker grants, registry credentials, federated realm, role mappings, clients and callbacks. The historical bootstrap Job is not replayed. Previous Argo wildcard RBAC and executable repository plugins are excluded. Argo is installed by infrastructure only. Phase 8 supplies application-specific namespace rights and desired-state resources after authorization.
 - A hold is a repository-level interlock, not a flag to suppress. Complete the missing integration and replace it with a verified readiness check in a reviewed change. An approved UID never bypasses holds.
+
+### Phase 5 QA S3 access
+
+On Hermes run `python3 scripts/qa_s3_access.py` with the enrolled QA kubeconfig.
+The check requires the recorded kube-system UID, a bound SeaweedFS claim and
+the three named Secrets. Exit 2 means prerequisites are unconfirmed, including
+when Kubernetes denies access. Exit 1 means the check failed. Exit 0 covers
+only the selected checks. The default mode prints names and status only.
+
+After retained storage review, SeaweedFS recovery and private route validation,
+install boto3 in the operator environment and run
+`python3 scripts/qa_s3_access.py --signed /path/to/verified-qa-root.pem`.
+Use the independently verified QA root. Signed mode reads the two client
+Secrets into memory and lists at most one key per request without printing
+object names. Each client must list its own prefix and receive AccessDenied
+for the other bucket's tested prefix. An empty prefix can pass the access
+test. Independently match the original repository and backup inventory
+before clearing s3-access. Keep archival writes and schedules disabled.
+This test does not establish write permissions or full IAM isolation.

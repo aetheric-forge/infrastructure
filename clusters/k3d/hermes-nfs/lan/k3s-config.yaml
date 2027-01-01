@@ -1,0 +1,3 @@
+disable:
+  - servicelb
+flannel-iface: eth0
