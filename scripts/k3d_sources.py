@@ -67,9 +67,9 @@ class Inputs:
         for name in LOCK:
             verified(self.cache / name, name)
 
-    def helm(self, component, changes=None, *, release=None, reset=False):
+    def helm(self, component, changes=None, *, release=None, reset=False, version=None):
         chart = source(component + "/base/kustomization")[0]["helmCharts"][0]
-        version = chart.get("version", "1.24.0")
+        version = version or chart.get("version", "1.24.0")
         name = chart["name"] + "-" + version + ".tgz"
         if name not in LOCK:
             raise ValueError("unpinned chart")

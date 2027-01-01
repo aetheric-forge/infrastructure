@@ -11,6 +11,10 @@
     "sha256": "30d4a809dc734ad7cb87190a2e14ab4f18ca5ce9ab2e7a05cf2fc48a015be853",
     "url": "https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.24.0/cloudnative-pg-0.24.0.tgz"
   },
+  "cloudnative-pg-0.30.0.tgz": {
+    "sha256": "993da831f6ef8dd38b8d22da88a4c21fc4d5a520c02a1ceee4cde4f593e77c3c",
+    "url": "https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.30.0/cloudnative-pg-0.30.0.tgz"
+  },
   "external-dns-1.24.0.tgz": {
     "sha256": "ebd3e13e32fca4aabf9d07090cca8c4bf4f73bcc89e5254e5650388bdac2e34a",
     "url": "https://github.com/kubernetes-sigs/external-dns/releases/download/external-dns-helm-chart-1.24.0/external-dns-1.24.0.tgz"

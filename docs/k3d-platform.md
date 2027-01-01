@@ -1,5 +1,7 @@
 # Existing-cluster platform • Phase 3
 
+For the deployed QA PostgreSQL operator, storage and recovery limits, see the [CNPG checkpoint](qa-cnpg.md). The shared chart and storage examples below predate this QA deployment.
+
 ## Integration with Phase 4
 
 Use this graph for storage binding, operator review and dependency planning. The [local Phase 4 workflow](../clusters/local-phase4/README.md) owns cert-manager, Step CA ACME, Traefik routes and private ExternalDNS. The original Phase 3 controller and issuer designs below are historical previews. Their holds prevent live reconciliation. Never apply the rendered plan wholesale. Keep public DNS disabled. For the Step CA database use the storage-step-ca component only after enrollment and approval. Do not bootstrap a legacy CA or restore an old root key to a pod.
