@@ -209,7 +209,20 @@ def build(env, cache, out, settings=None, profile=None):
     dump(out/"step.yaml", private_acme.step(names, storage.GROUP[env], ldap=host == "hermes"))
     challenge_key = profile["challenge_key"] if profile else f"cert-manager-{env}-key"
     endpoint = f"{config['address']}:{config['port']}"
-    acme = private_acme.issuer(env,challenge_key,endpoint,names)
+    if env == "qa":
+        # Keep the service certificate in the Step policy, but do not submit
+        # it to either DNS provider until service-name validation is ready.
+        pending = [c for c in certs if c["metadata"]["name"] == "rabbitmq-server-tls"]
+        dump(out/"rabbitmq-pending.yaml", pending)
+        certs = [c for c in certs if c not in pending]
+        check(set(edge_names) == {n for c in certs for n in c["spec"]["dnsNames"]},
+              "unexpected QA certificate names")
+    acme = private_acme.issuer(env,challenge_key,endpoint,names if env != "qa" else dynamic(env))
+    if env == "qa":
+        web = sorted(["qa.aethericforge.ca", fqdn(env, "www"), fqdn(env, "sso")])
+        acme["spec"]["acme"]["solvers"].append(dict(
+            selector=dict(dnsNames=web), dns01=dict(cloudflare=dict(
+                apiTokenSecretRef=dict(name="cloudflare-qa-dns01", key="api-token")))))
     (out/"issuer.template.json").write_text(json.dumps(acme,indent=2))
     dump(out/"certificates.yaml", certs)
     dump(out/"routes.yaml", routes)
