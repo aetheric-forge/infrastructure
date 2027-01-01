@@ -38,6 +38,10 @@ def step(names, gid=None, *, ldap=False):
              securityContext=dict(allowPrivilegeEscalation=False,capabilities={"drop":["ALL"]}),
              ports=[dict(name="https",containerPort=9000)],volumeMounts=mounts,
              readinessProbe=dict(httpGet=dict(path="/health",port=9000,scheme="HTTPS")))])
+    # The Step 0.29.0 binary carries cap_net_bind_service=eip. Linux rejects
+    # exec when its effective file capability is outside the bounding set.
+    if ldap and runtime == 11002:
+        pod["containers"][0]["securityContext"]["capabilities"]["add"] = ["NET_BIND_SERVICE"]
     if gid is not None:
         pod["securityContext"]["supplementalGroups"] = [11000 if ldap else gid]
     # The signer is projected into this single-container pod. Never chown a retained PVC.

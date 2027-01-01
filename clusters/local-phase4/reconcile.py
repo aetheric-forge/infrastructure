@@ -57,7 +57,11 @@ class Live:
         subprocess.run(["bash",str(HERE/"check-access.sh"),self.env],check=True)
 
     def get(self,*args, output="json"):
-        return subprocess.check_output([*self.k,"get",*args,"--ignore-not-found","-o",output],
+        # kubectl suppresses even the empty List with --ignore-not-found.
+        # Fencing requires a real list response and must propagate API errors.
+        inventory = args in (("pv",), ("pvc", "-A"), ("pods", "-A"), ("nodes",))
+        optional = [] if inventory else ["--ignore-not-found"]
+        return subprocess.check_output([*self.k,"get",*args,*optional,"-o",output],
                                        text=True).strip()
 
     def one(self,kind,name,ns=None):

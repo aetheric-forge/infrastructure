@@ -55,16 +55,26 @@ def verify_hermes(live, rec):
     check(len(matching) == 1 and matching[0]["metadata"]["name"] == node and
           any(c["type"] == "Ready" and c["status"] == "True" for c in matching[0]["status"]["conditions"]),
           "expected a unique ready Hermes Step node " + node)
-    result = subprocess.check_output(
-        ["colima", "ssh", "--", "sudo", "-n", "/usr/bin/python3", "-I",
-         "/usr/local/lib/forge-step/prepare_step.py", "verify", live.env],
-        text=True, timeout=45)
-    check(json.loads(result) == rec, "guest and operator Step recovery ledgers differ")
     docker = ["docker", "--context", "colima"]
-    mounts = json.loads(subprocess.check_output(
-        [*docker, "inspect", "--format", "{{json .Mounts}}", node], text=True, timeout=15))
-    check([m.get("Source") for m in mounts if m["Destination"] == path and
-           m["Type"] == "bind" and m["RW"]] == [path], "missing dedicated Step node bind " + path)
+    guest = ["colima", "ssh", "--", "sudo", "-n", "/usr/bin/python3", "-I"]
+    if live.env == "qa":
+        report = json.loads(subprocess.check_output(
+            [*guest, "/usr/local/lib/forge-step/qa_node.py", "verify"], text=True, timeout=45))
+        check(report.get("record") == rec, "guest and operator Step recovery ledgers differ")
+        container = subprocess.check_output(
+            [*docker, "inspect", "--format", "{{.Id}}", node], text=True, timeout=15).strip()
+        check(re.fullmatch("[0-9a-f]{64}", container) and report.get("container") == container,
+              "unexpected QA server container")
+        node = container
+    else:
+        result = subprocess.check_output(
+            [*guest, "/usr/local/lib/forge-step/prepare_step.py", "verify", live.env],
+            text=True, timeout=45)
+        check(json.loads(result) == rec, "guest and operator Step recovery ledgers differ")
+        mounts = json.loads(subprocess.check_output(
+            [*docker, "inspect", "--format", "{{json .Mounts}}", node], text=True, timeout=15))
+        check([m.get("Source") for m in mounts if m["Destination"] == path and
+               m["Type"] == "bind" and m["RW"]] == [path], "missing dedicated Step node bind " + path)
     cmd = [*docker, "exec", "--user", f'{rec["uid"]}:{rec["primaryGid"]}', node]
     rows = subprocess.check_output([*cmd, "cat", "/proc/self/mountinfo"], text=True, timeout=15)
     matches = [line.split() for line in rows.splitlines() if line.split()[4] == path]

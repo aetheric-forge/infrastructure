@@ -36,3 +36,39 @@ class ACME(unittest.TestCase):
                 obj=issuer(env,"challenge-key","192.0.2.1:53",["test.invalid"])
                 self.assertEqual(set(obj["spec"]),{"acme"})
                 self.assertEqual(obj["spec"]["acme"]["solvers"][0]["selector"]["dnsNames"],["test.invalid"])
+
+
+class WebAliases(unittest.TestCase):
+    def test_web_aliases_and_policy(self):
+        from unittest.mock import patch
+        import yaml
+        from render import build
+        with tempfile.TemporaryDirectory() as tmp, patch("render.helm", return_value=[]):
+            for env, hosts in {
+                "qa": ["qa-www.aethericforge.ca", "qa.aethericforge.ca"],
+                "dev": ["dev-www.aethericforge.ca"],
+                "prod": ["www.aethericforge.ca", "aethericforge.ca"],
+            }.items():
+                with self.subTest(env=env):
+                    out = Path(tmp)/env
+                    build(env, Path(tmp), out)
+                    certs = list(yaml.safe_load_all((out/"certificates.yaml").read_text()))
+                    web, = [c for c in certs if c["spec"]["secretName"] == "aethericforge-web-tls"]
+                    self.assertEqual(web["spec"]["dnsNames"], hosts)
+                    routes = yaml.safe_load_all((out/"routes.yaml").read_text())
+                    route, = [r for r in routes if r["kind"] == "IngressRoute" and r["metadata"]["name"] == "local-www"]
+                    self.assertEqual(route["spec"]["routes"][0]["match"], " || ".join(f"Host(`{h}`)" for h in hosts))
+                    config, _, deploy = yaml.safe_load_all((out/"step.yaml").read_text())
+                    policy = json.loads(config["data"]["ca.json"])["authority"]["provisioners"][0]["policy"]
+                    names = {n for c in certs for n in c["spec"]["dnsNames"]}
+                    self.assertEqual(set(policy["x509"]["allow"]["dns"]), names)
+                    acme = json.loads((out/"issuer.template.json").read_text())["spec"]["acme"]
+                    self.assertEqual(set(acme["solvers"][0]["selector"]["dnsNames"]), names)
+                    self.assertEqual("qa.aethericforge.ca" in names, env == "qa")
+                    self.assertNotIn("qa.aethericforge.ca", (out/"records.yaml").read_text())
+                    for host in hosts:
+                        self.assertIn(host, (out/"edge-names").read_text().splitlines())
+                        self.assertIn(f"proxy_ssl_name {host};", (out/"edge.conf").read_text())
+                    caps = deploy["spec"]["template"]["spec"]["containers"][0]["securityContext"]["capabilities"]
+                    self.assertEqual(caps.get("add", []), ["NET_BIND_SERVICE"] if env == "qa" else [])
+                    self.assertEqual(caps["drop"], ["ALL"])

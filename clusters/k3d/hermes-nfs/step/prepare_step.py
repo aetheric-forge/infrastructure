@@ -72,9 +72,10 @@ def main(action, env):
         storage.mount(root, rec)
     finally:
         os.close(fd)
-    if action == "verify":
-        print(json.dumps(rec, sort_keys=True))
+    return rec
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    record = main(*sys.argv[1:])
+    if sys.argv[1] == "verify":
+        print(json.dumps(record, sort_keys=True))
